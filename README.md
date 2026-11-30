@@ -1,9 +1,9 @@
 # aloft
 
-Access Log File Tester — **v1.1.0**
+Access Log File Tester — **v1.1.1**
 
-Apache·JEUS 등 웹/WAS 접근 로그를 읽어 시간대·IP·HTTP 메서드·URI·응답 코드·프로토콜·OS·브라우저별 통계와
-응답 바이트·처리시간 요약을 표로 보여주는 도구입니다. 로그 형식은 자동으로 추정합니다. 이 저장소에는 실행 파일(`aloft.jar`)만 있습니다.
+Apache, JEUS 등 웹/WAS 접근 로그를 읽어 시간대, IP, HTTP 메서드, URI, 응답 코드, 프로토콜, OS, 브라우저별 통계와
+응답 바이트, 처리시간 요약을 표로 보여주는 도구입니다. 로그 형식은 자동으로 추정합니다. 이 저장소에는 실행 파일(`aloft.jar`)만 있습니다.
 
 ## 요구사항
 - Java 5 이상 (외부 라이브러리 불필요, jar 하나로 실행)
@@ -12,7 +12,25 @@ Apache·JEUS 등 웹/WAS 접근 로그를 읽어 시간대·IP·HTTP 메서드·
 ```
 java -jar aloft.jar -f /var/log/httpd/access_log
 ```
-`-f`를 생략하면 로그 파일 경로를 물어봅니다.
+`-f`를 생략하면 로그 파일 경로를 물어봅니다. 결과는 아래처럼 파일로 저장할 수 있습니다. 배너와 진행 메시지도 표와 함께 stdout으로 나가므로 파일에 같이 들어가고, 경고와 오류만 stderr로 나갑니다.
+
+```
+java -jar aloft.jar -f /var/log/httpd/access_log > result.txt
+```
+
+표의 행이 부족하면 `-mr`로 늘립니다(기본 30).
+```
+java -jar aloft.jar -f /var/log/httpd/access_log -mr 100
+```
+
+### 읽을 수 있는 로그 예
+아래 형식들로 테스트했습니다. 칸 순서가 달라도 형식을 추정하지만, 한 파일 안에서는 형식이 같아야 합니다.
+```
+# Apache combined
+192.168.0.10 - - [30/Nov/2026:10:00:01 +0900] "GET /index.html HTTP/1.1" 200 1024 "-" "Mozilla/5.0 ..."
+# JEUS (처리시간 포함)
+10.10.1.5 "GET /index.jsp HTTP/1.1" 200 1500 [2016.07.28 09:00:01] 12ms
+```
 
 ### 웹으로 보기
 ```
@@ -21,7 +39,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 브라우저에서 `http://127.0.0.1:8080/`을 열면 같은 결과를 HTML 표로 볼 수 있습니다. 기본적으로 **이 서버에서만 접속**됩니다.
 다른 PC에서 봐야 하면 `-b 0.0.0.0`을 지정하세요. 인증이 없으므로 신뢰할 수 있는 네트워크에서만 사용하세요.
 
-`-fi`를 함께 주면 공인 IP의 국가·도시·기관을 `http://ip-api.com`에서 조회해 표시합니다. 이때 로그의 IP 주소가 외부 서비스로 전송됩니다.
+`-fi`를 함께 주면 공인 IP의 국가, 도시, 기관을 `http://ip-api.com`에서 조회해 표시합니다. 이때 로그의 IP 주소가 외부 서비스로 전송됩니다.
 
 ## 옵션
 | 옵션 | 설명 |
@@ -38,13 +56,13 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | `-o`, `--output` | v1.0.7 호환용, 무시됨 |
 
 ## 결과 항목
-- Time Summary: 시작·종료 시각, 기간, 초당 요청 수
+- Time Summary: 시작, 종료 시각, 기간, 초당 요청 수
 - Time: 1시간 단위 요청 수
 - IP Address: 전체, C 클래스별, 사설 IP
 - HTTP Method, HTTP Response Code, HTTP Protocol
 - URI: 전체, GET 파라미터 제외, 동적 요청만, 확장자별, 200/403/404 요청, CGI 관련 요청
 - Client: OS, 브라우저 (User-Agent가 있는 경우)
-- Response Bytes, Duration: 합계·평균·최소·최대 (값이 있는 경우)
+- Response Bytes, Duration: 합계, 평균, 최소, 최대 (값이 있는 경우)
 
 ## 종료 코드
 | 코드 | 의미 |
@@ -55,12 +73,14 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 ## 주의
 - 로그 형식을 몇 줄의 샘플로 추정하므로, 형식이 섞인 로그에서는 칸을 잘못 잡을 수 있습니다.
-- 모든 URI·IP를 메모리에 모으므로 아주 큰 로그는 `java -Xmx1g -jar aloft.jar ...`처럼 힙을 늘려야 할 수 있습니다.
+- 모든 URI, IP를 메모리에 모으므로 아주 큰 로그는 `java -Xmx1g -jar aloft.jar ...`처럼 힙을 늘려야 할 수 있습니다.
+- 로그 파일은 JVM 기본 문자셋으로 읽습니다. 한글 URI 등이 깨지면 `java -Dfile.encoding=UTF-8 -jar aloft.jar ...`처럼 문자셋을 지정하세요.
 
 ## 버전
 | 버전 | 날짜 | 내용 |
 |---|---|---|
-| v1.1.0 | 2026-11-30 | Java 5 지원, Jetty 제거, HTML 이스케이프, 서버 기본 `127.0.0.1:8080`, ip-api 조회는 `-fi`일 때만, 잘못된 줄로 분석이 중단되던 문제·확장자·평균 처리시간 등 버그 수정 |
+| v1.1.1 | 2026-11-30 | 프로토콜 없는 요청·URI 공백으로 칸이 밀려 응답 코드·바이트를 놓치던 문제, 시간대별 Per 값, 대용량 로그 속도 개선 (실제 로그 189만 줄로 검증) |
+| v1.1.0 | 2026-11-30 | Java 5 지원, Jetty 제거, HTML 이스케이프, 서버 기본 `127.0.0.1:8080`, ip-api 조회는 `-fi`일 때만, 잘못된 줄로 분석이 중단되던 문제, 확장자, 평균 처리시간 등 버그 수정 |
 | v1.0.7 | 2016-08-17 | 최초 배포 (Java 6 이상, Jetty 내장, 서버 기본 `0.0.0.0:80`) |
 
 이전 버전 jar는 `v1.0.7` 태그에서 받을 수 있습니다.
