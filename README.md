@@ -1,6 +1,6 @@
 # aloft
 
-Access Log File Tester — **v1.1.2**
+Access Log File Tester (v1.1.2)
 
 Apache, JEUS 등 웹/WAS 접근 로그의 형식을 자동으로 추정해 시간대, IP, URI, 응답 코드, 클라이언트별 통계와 응답시간 분석을 표로 보여주는 도구입니다.
 이 저장소에는 실행 파일(`aloft.jar`)만 있습니다.
@@ -102,7 +102,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | v1.1.0 | 2026-11-30 | Java 5 지원, Jetty 제거, HTML 이스케이프, 서버 기본 `127.0.0.1:8080`, ip-api 조회는 `-fi`일 때만, 집계 버그 수정 |
 | v1.0.7 | 2016-08-17 | 최초 배포 (Java 6 이상, Jetty 내장, 서버 기본 `0.0.0.0:80`) |
 
-이전 버전 jar는 버전별 태그(`v1.0.7`, `v1.1.0`, `v1.1.1`)에서 받을 수 있습니다.
+변경 내역은 [RELEASE_NOTES.md](RELEASE_NOTES.md)에 있습니다. 이전 버전의 jar는 [Releases](https://github.com/sarcio/aloft/releases)와 버전별 태그에서 받을 수 있습니다.
 
 ### v1.0.7에서 바뀐 동작
 - 서버 기본값이 `0.0.0.0:80`에서 `127.0.0.1:8080`으로 바뀌었습니다.
