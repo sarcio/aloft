@@ -1,6 +1,6 @@
 # aloft
 
-Access Log File Tester (v1.1.2)
+Access Log File Tester (v1.1.3)
 
 Apache, JEUS 등 웹/WAS 접근 로그의 형식을 자동으로 추정해 시간대, IP, URI, 응답 코드, 클라이언트별 통계와 응답시간 분석을 표로 보여주는 도구입니다.
 이 저장소에는 실행 파일(`aloft.jar`)만 있습니다.
@@ -97,6 +97,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 ## 버전
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.3 | 2026-12-01 | LG Smart TV OS 판별, xml 요청을 정적 요청으로 분류 |
 | v1.1.2 | 2026-11-30 | 칸 나누기와 형식 감지 개선, 응답시간 백분위수와 느린 URI, 5xx 표, 피크, User-Agent 판별, 여러 파일과 gzip, 시간 범위, HTML/JSON 파일 출력 |
 | v1.1.1 | 2026-11-30 | 프로토콜 없는 요청이나 URI 공백으로 칸이 밀리던 문제, 시간대별 Per 값 수정, 대용량 로그 속도 개선 |
 | v1.1.0 | 2026-11-30 | Java 5 지원, Jetty 제거, HTML 이스케이프, 서버 기본 `127.0.0.1:8080`, ip-api 조회는 `-fi`일 때만, 집계 버그 수정 |
