@@ -1,8 +1,8 @@
 # aloft
 
-Access Log File Tester (v1.1.8)
+Access Log File Tester (v1.1.9)
 
-Apache HTTP Server, JEUS 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
+Apache HTTP Server, nginx, IIS, JEUS 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
 
 이 저장소는 배포 파일(`aloft.jar`)과 사용 문서를 제공합니다.
 
@@ -19,10 +19,17 @@ Apache HTTP Server, JEUS 등의 접근 로그를 읽어 요청 통계와 응답�
 
 ## 주요 기능
 
-- 로그 형식을 자동으로 추정해 시간대, IP, URI, 응답 코드, 클라이언트별로 집계합니다.
-- 응답시간 통계, 백분위수, 느린 URI 순위를 제공합니다.
-- 여러 파일과 gzip 파일을 읽고, 지정한 시간 범위만 분석할 수 있습니다.
-- 콘솔, HTML, JSON 출력을 지원합니다. 외부 통신은 `-fi`로 IP 정보를 조회할 때만 발생합니다.
+- 로그 형식을 자동으로 추정해 시간대, IP, URI, HTTP 메서드, 응답 코드, 프로토콜, 클라이언트(OS, 브라우저, 봇)별로 집계합니다.
+- Apache common/combined, nginx, IIS W3C 확장 로그, JEUS, 탭으로 구분한 로그를 읽습니다. IPv4와 IPv6 주소, `30/Nov/2026:10:00:01`, `2026.11.30 10:00:01`, ISO 8601 시각을 인식합니다.
+- 초당/분당 최대 요청 수(피크)와 1시간 단위 요청 수를 보여 줍니다.
+- 응답 바이트 통계와 응답시간 통계, 백분위수(p50/p90/p95/p99), 느린 URI 순위를 제공합니다.
+- `--trend`로 시간 구간별 요청 수, 4xx, 5xx, 5xx 비율, 응답시간 p95 추이를 봅니다.
+- `--ip`, `--uri`, `--status`로 특정 클라이언트, 경로, 응답 코드의 요청만 골라 다시 집계합니다.
+- `--security`로 .env 파일, .git 디렉터리, 자격 증명 파일, 경로 탐색 같은 스캔 요청을 찾아 상태별 건수, 출처 IP, 확인할 사항을 알려 줍니다.
+- 여러 파일과 gzip 파일을 읽고, `--from`/`--to`로 지정한 시간 범위만 분석할 수 있습니다.
+- 콘솔, HTML 파일, JSON 파일로 출력하고, 내장 HTTP 서버로 결과를 브라우저에서 볼 수 있습니다.
+- `-fi`로 공인 IP의 국가, 도시, 기관을 조회합니다. 외부 통신은 이 옵션을 쓸 때만 발생합니다.
+- 응답 코드가 없거나 잘못된 줄, 빈 줄, `#`이나 `format=`으로 시작하는 머리말은 요청 수에서 빼고, 제외한 줄 수를 경고로 알립니다.
 
 ## 요구사항
 
@@ -57,10 +64,75 @@ java -jar aloft.jar -f access_log --from "2026-11-30 09:00" --to "2026-11-30 10:
 
 ```
 
-결과를 HTML이나 JSON 파일로 저장할 수 있습니다.
+결과를 HTML이나 JSON 파일로 저장할 수 있습니다. 출력 파일이 입력 로그와 같거나 `--html`과 `--json`이 같은 파일이면 로그를 덮어쓰지 않고 오류로 끝납니다.
 
 ```sh
 java -jar aloft.jar -f access_log --html report.html --json report.json
+
+```
+
+### 시간 구간별 추이
+
+`--trend N`은 N분 단위로 요청 수, 4xx, 5xx, 5xx 비율, 응답시간 p95를 시간순으로 보여 줍니다. N은 하루를 나누는 값(1, 5, 10, 15, 30, 60, 120 등)이어야 하고, `--trend auto`는 60행 안팎이 되는 간격을 고릅니다. p95 칸은 응답시간이 있는 로그에서만 나오고, 요청이 없는 구간은 표에 나오지 않습니다. 이 표는 `-mr`의 행 수 제한을 받지 않습니다.
+
+```sh
+java -jar aloft.jar -f access_log --trend 5
+java -jar aloft.jar -f access_log --trend auto
+
+```
+
+```text
+  <> Trend by 5 Minutes
+| Time             | Requests | 4xx | 5xx | 5xx % |     p95 |
+| 2026-12-01 10:00 |       15 |   1 |   0 |  0.00 |   68000 |
+| 2026-12-01 10:05 |       25 |   3 |   9 | 36.00 | 2600000 |
+
+```
+
+### 특정 요청만 골라 보기
+
+`--ip`, `--uri`, `--status`를 주면 조건에 맞는 요청만으로 전체 보고서를 다시 만듭니다. 여러 개를 주면 모두 맞는 요청만 남습니다.
+
+| 옵션 | 맞는 조건 |
+|---|---|
+| `--ip 203.0.113.5` | 클라이언트 IP가 정확히 일치 |
+| `--ip 203.0.113.` | `.`이나 `:`로 끝나면 그 값으로 시작하는 IP |
+| `--uri /api/` | URI가 그 값으로 시작 (쿼리 문자열 포함) |
+| `--uri '*.env'` | `*`로 시작하면 `*` 뒤의 글자가 URI에 포함 |
+| `--status 404` | 응답 코드가 일치 |
+| `--status 5xx` | 응답 코드 분류(1xx~5xx)가 일치 |
+
+```sh
+java -jar aloft.jar -f access_log --ip 203.0.113.5
+java -jar aloft.jar -f access_log --uri /api/ --status 5xx --trend 5
+
+```
+
+### 보안 점검
+
+`--security`는 스캐너가 흔히 찾는 경로의 요청을 모아 Security Findings에 표시합니다.
+
+| 유형 | 찾는 요청 |
+|---|---|
+| Environment file | `.env`와 `.env.bak`, `.env.local`, `.env.production` 같은 변형 |
+| Git metadata | `.git` 디렉터리 (`/.git/config`, `/.git/HEAD` 등) |
+| Credential file | `.aws`, `.azure`, `.config/gcloud`, `.docker`, `.kube`, `.ssh` 아래의 파일 |
+| Directory metadata | `.DS_Store`, `.svn`, `.hg`, `.bzr` |
+| Path traversal | `../`가 들어간 요청. 쿼리 문자열(`/?file=../../.env`), `%2e`, 이중 인코딩, 역슬래시도 봅니다 |
+| WordPress login | `wp-login.php` |
+
+유형마다 다음을 보여 줍니다.
+
+- 요청 수와 HTTP 상태별 건수
+- 요청이 많은 출처 IP 3개
+- 2xx 응답 중 평소 첫 화면(`/`의 200 응답에서 가장 흔한 크기)과 크기가 같은 건수. 모두 같으면 첫 화면이 나간 것으로 보인다고 안내합니다.
+- 확인할 사항. 2xx 응답이 있으면 실제 응답 내용을, 3xx 응답이 있으면 리다이렉트 대상(예: HTTPS 사이트)의 응답을 확인하도록 안내합니다.
+
+경로의 대소문자와 `%2e` 같은 URL 인코딩은 구분하지 않습니다.
+
+```sh
+java -jar aloft.jar -f access_log --security
+java -jar aloft.jar -f access_log --security --status 2xx
 
 ```
 
@@ -73,6 +145,13 @@ java -jar aloft.jar -f access_log --html report.html --json report.json
 192.168.0.10 - - [30/Nov/2026:10:00:01 +0900] "GET /index.html HTTP/1.1" 200 1024 "-" "Mozilla/5.0 ..."
 # JEUS (처리시간 포함)
 10.10.1.5 "GET /index.jsp HTTP/1.1" 200 1500 [2016.07.28 09:00:01] 12ms
+# nginx ($request_time 포함, 소수 응답시간)
+203.0.113.9 - - [30/Nov/2026:10:00:01 +0900] "GET /api/list HTTP/1.1" 200 512 "-" "curl/8.0" 0.125
+# IIS W3C 확장 로그 (#Fields: 머리말의 칸 이름으로 위치를 정합니다. 머리말이 다시 나오면 그때부터 새 위치를 씁니다)
+#Fields: date time cs-method cs-uri-stem cs-uri-query c-ip cs(User-Agent) sc-status sc-bytes time-taken
+2026-11-30 01:00:00 GET /default.aspx id=1 203.0.113.9 Mozilla/5.0+(Windows+NT+10.0) 200 1500 15
+# ISO 8601 시각, IPv6 주소
+2001:db8::1 - - [2026-11-30T10:00:00+09:00] "GET / HTTP/1.1" 200 593
 
 ```
 
@@ -98,6 +177,10 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | `--from`, `--to` | 이 로그 시각 범위만 분석 (`yyyy-MM-dd[ HH:mm[:ss]]`, 양 끝 포함) |
 | `--html` | 결과를 HTML 파일로 저장 |
 | `--json` | 결과를 JSON 파일로 저장 |
+| `--trend` | N분 단위의 요청 수, 4xx, 5xx, 5xx 비율, 응답시간 p95 추이. N은 하루를 나누는 분(1, 5, 10, 15, 30, 60 등)이나 `auto` |
+| `--ip` | 이 클라이언트 IP의 요청만 분석. `.`이나 `:`로 끝나면 접두어 |
+| `--uri` | URI가 이 값으로 시작하는 요청만 분석. `*`로 시작하면 포함 검색 |
+| `--status` | 이 응답 코드(`404`)나 분류(`5xx`)의 요청만 분석 |
 | `--security` | .env 파일, .git 디렉터리, 자격 증명 파일, 디렉터리 메타데이터, 경로 탐색(`../`), WordPress 로그인 경로 요청을 찾아 Security Findings에 표시 |
 | `-s`, `--server` | 결과를 HTML로 제공 |
 | `-b`, `--bind` | 서버 바인딩 주소 (기본 `127.0.0.1`) |
@@ -112,19 +195,22 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | 코드 | 의미 |
 |---|---|
 | 0 | 정상 |
-| 1 | 로그 파일 없음, 입력 없음 |
-| 2 | 잘못된 옵션 |
+| 1 | 로그 파일 없음, 입력 없음, 로그를 읽거나 결과 파일을 쓰다가 난 오류 |
+| 2 | 잘못된 옵션, 잘못된 옵션 값, 출력 파일이 입력 로그와 같음 |
 
 ## 결과
 
 - Time Summary: 시작, 종료 시각, 기간, 초당 요청 수, 초당/분당 최대 요청 수(피크)
-- Time: 1시간 단위 요청 수
+- Time: 1시간 단위 요청 수, `--trend`를 주면 시간 구간별 추이(요청 수, 4xx, 5xx, 5xx 비율, p95)
 - IP Address: 전체, C 클래스별, 사설 IP
 - HTTP Method, HTTP Response Code, HTTP Protocol
 - URI: 전체, GET 파라미터 제외, 동적 요청만, 확장자별, 200/403/404/5xx 요청, CGI 관련 요청
 - Client: OS, 브라우저, 봇 (User-Agent가 있는 경우)
 - Response Bytes: 합계, 평균, 최소, 최대 (값이 있는 경우)
 - Duration: 합계, 평균, 최소, 최대, p50/p90/p95/p99, 총 시간과 평균 시간 기준의 느린 URI 순위 (응답시간 칸이 있는 경우)
+- Security Findings: 유형별 요청 수, 상태별 건수, 출처 IP, 확인할 사항 (`--security`를 준 경우)
+
+JSON 출력에는 같은 내용이 `summary`와 `tables`로 들어가고, 필터를 쓴 경우 `filter`에 조건이 기록됩니다.
 
 ## 제한 사항
 
@@ -133,6 +219,9 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 - 로그 파일은 JVM 기본 문자셋으로 읽습니다. 한글 URI 등이 깨지면 `-e UTF-8`처럼 문자셋을 지정합니다.
 - 응답시간 단위는 로그에 적힌 그대로입니다(`ms` 접미사가 있으면 ms, Apache `%D`는 마이크로초, `%T`는 초).
 - `--from`/`--to`는 로그에 적힌 시각을 그대로 비교합니다(시간대 표기는 고려하지 않음).
+- `--security`는 정해진 경로 유형만 세고, 2xx 응답의 실제 내용은 알 수 없습니다. 첫 화면과 크기가 같다는 표시는 추정이므로 의심스러우면 직접 요청해 확인해야 합니다. 문서 루트 안에서 끝나는 정상적인 `../` 링크도 Path traversal로 셉니다.
+- `--ip`, `--uri`, `--status`를 쓰면 기간과 초당 요청 수도 맞는 요청만으로 계산합니다.
+- `--trend`는 응답시간이 있는 로그에서 요청마다 메모리를 조금 더 씁니다.
 - 상시 로그 수집, 대시보드, 실시간 모니터링은 지원하지 않습니다.
 - 내장 HTTP 서버에는 인증 기능이 없습니다. `-fi`를 사용하면 로그의 공인 IP 주소가 외부 서비스로 전송됩니다.
 
@@ -140,6 +229,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.9 | 2026-12-03 | `--trend` 추이, `--ip`/`--uri`/`--status` 필터, 보안 항목의 출처 IP, 출력 파일이 입력 로그를 덮어쓰던 문제, IIS `#Fields:` 재등장, 빈 줄 집계 |
 | v1.1.8 | 2026-12-03 | `--security`: 자격 증명 파일, 디렉터리 메타데이터, 경로 탐색 집계, 첫 화면과 같은 크기의 2xx 표시, 3xx 안내 |
 | v1.1.7 | 2026-12-03 | `--security` 옵션: .env, .git, WordPress 로그인 경로 요청 집계와 확인할 사항 안내 |
 | v1.1.6 | 2026-12-02 | 목록에 없던 응답 코드만 있는 로그의 코드 표, 제외한 줄이 다른 통계에 남던 문제, `format=` 머리말, 파일 저장 오류 처리 |
