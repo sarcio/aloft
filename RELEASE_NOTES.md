@@ -2,6 +2,18 @@
 
 각 버전의 실행 파일은 같은 이름의 태그와 [Releases](https://github.com/sarcio/aloft/releases)에 있습니다. 버전 번호는 버그 수정이면 끝자리, 기능이나 동작이 바뀌면 가운데 자리를 올립니다.
 
+## v1.1.10 (2026-12-03)
+
+Elastic의 공개 테스트 로그(NGINX Ingress Controller, IIS 10.0)로 확인한 문제를 고쳤습니다.
+
+### Fixed
+- `PATCHp /products/42 HTTP/1.1`이나 `geti ...`처럼 메서드만 잘못된 요청의 메서드, URI, 프로토콜을 모두 `-`로 집계하던 문제. URI와 프로토콜을 그대로 집계하고 메서드는 로그에 적힌 대로 보여 주므로, `--uri` 필터와 URI 표에서 빠지지 않습니다.
+- 숫자 칸이 여러 개인 로그(NGINX Ingress Controller 기본 형식 등)에서 응답시간 칸을 정하지 못해 Duration이 나오지 않던 문제. 응답 코드 뒤에서 처음 나오는 소수 칸(nginx의 `$request_time`)을 응답시간으로 쓰고, 그렇게 골랐다는 것을 `NOTE`로 알립니다.
+- IIS W3C 로그에서 새 `#Fields:` 없이 다른 칸 구성의 줄이 이어지면 그 줄들이 "응답 코드 없음"으로 제외되던 문제. 줄의 칸 수가 현재 머리말과 다르고 앞서 나온 머리말 중 칸 수가 같은 것이 있으면 그 머리말로 읽습니다.
+
+### Tested
+- 회귀 테스트 54개(JDK 8, JDK 17, 실제 Java 5), NASA-HTTP 로그(189만 줄, 힙 64MB)와 Elastic 예제 로그 출력 대조
+
 ## v1.1.9 (2026-12-03)
 
 ### Added

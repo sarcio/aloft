@@ -1,6 +1,6 @@
 # aloft
 
-Access Log File Tester (v1.1.9)
+Access Log File Tester (v1.1.10)
 
 Apache HTTP Server, nginx, IIS, JEUS 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
 
@@ -20,7 +20,7 @@ Apache HTTP Server, nginx, IIS, JEUS 등의 접근 로그를 읽어 요청 통�
 ## 주요 기능
 
 - 로그 형식을 자동으로 추정해 시간대, IP, URI, HTTP 메서드, 응답 코드, 프로토콜, 클라이언트(OS, 브라우저, 봇)별로 집계합니다.
-- Apache common/combined, nginx, IIS W3C 확장 로그, JEUS, 탭으로 구분한 로그를 읽습니다. IPv4와 IPv6 주소, `30/Nov/2026:10:00:01`, `2026.11.30 10:00:01`, ISO 8601 시각을 인식합니다.
+- Apache common/combined, nginx, NGINX Ingress Controller, IIS W3C 확장 로그, JEUS, 탭으로 구분한 로그를 읽습니다. IPv4와 IPv6 주소, `30/Nov/2026:10:00:01`, `2026.11.30 10:00:01`, ISO 8601 시각을 인식합니다.
 - 초당/분당 최대 요청 수(피크)와 1시간 단위 요청 수를 보여 줍니다.
 - 응답 바이트 통계와 응답시간 통계, 백분위수(p50/p90/p95/p99), 느린 URI 순위를 제공합니다.
 - `--trend`로 시간 구간별 요청 수, 4xx, 5xx, 5xx 비율, 응답시간 p95 추이를 봅니다.
@@ -147,6 +147,8 @@ java -jar aloft.jar -f access_log --security --status 2xx
 10.10.1.5 "GET /index.jsp HTTP/1.1" 200 1500 [2016.07.28 09:00:01] 12ms
 # nginx ($request_time 포함, 소수 응답시간)
 203.0.113.9 - - [30/Nov/2026:10:00:01 +0900] "GET /api/list HTTP/1.1" 200 512 "-" "curl/8.0" 0.125
+# NGINX Ingress Controller (숫자 칸이 여러 개이면 응답 코드 뒤의 첫 소수 칸인 $request_time을 응답시간으로 씁니다)
+192.0.2.1 - - [07/Feb/2026:11:49:15 +0000] "GET /products/42 HTTP/1.1" 200 59 "-" "curl/8.4.0" 91 0.012 [default-web-8080] [] 172.17.0.5:8080 59 0.011 200 68fa971ce4dfce685fdc01c877bfa645
 # IIS W3C 확장 로그 (#Fields: 머리말의 칸 이름으로 위치를 정합니다. 머리말이 다시 나오면 그때부터 새 위치를 씁니다)
 #Fields: date time cs-method cs-uri-stem cs-uri-query c-ip cs(User-Agent) sc-status sc-bytes time-taken
 2026-11-30 01:00:00 GET /default.aspx id=1 203.0.113.9 Mozilla/5.0+(Windows+NT+10.0) 200 1500 15
@@ -154,6 +156,12 @@ java -jar aloft.jar -f access_log --security --status 2xx
 2001:db8::1 - - [2026-11-30T10:00:00+09:00] "GET / HTTP/1.1" 200 593
 
 ```
+
+형식을 읽는 방식에서 알아둘 점입니다.
+
+- 응답시간 칸 후보가 여러 개이면 응답 코드 뒤에서 처음 나오는 소수 칸을 쓰고, 그렇게 골랐다는 것을 `NOTE`로 알립니다.
+- `PATCHp /products/42 HTTP/1.1`처럼 메서드만 잘못된 요청은 URI와 프로토콜을 그대로 집계하고, 메서드는 로그에 적힌 대로 보여 줍니다. `"quit"`처럼 요청 형태가 아닌 줄은 메서드, URI, 프로토콜을 `-`로 셉니다.
+- IIS 로그에서 새 `#Fields:` 없이 다른 칸 구성의 줄이 이어지면, 앞서 나온 머리말 중 칸 수가 같은 것으로 읽습니다. 맞는 머리말이 없으면 그 줄은 제외하고 경고합니다.
 
 ### 웹으로 보기
 
@@ -219,6 +227,7 @@ JSON 출력에는 같은 내용이 `summary`와 `tables`로 들어가고, 필터
 - 로그 파일은 JVM 기본 문자셋으로 읽습니다. 한글 URI 등이 깨지면 `-e UTF-8`처럼 문자셋을 지정합니다.
 - 응답시간 단위는 로그에 적힌 그대로입니다(`ms` 접미사가 있으면 ms, Apache `%D`는 마이크로초, `%T`는 초).
 - `--from`/`--to`는 로그에 적힌 시각을 그대로 비교합니다(시간대 표기는 고려하지 않음).
+- 응답시간 칸을 여러 후보 중에서 고른 경우(`NOTE` 출력)는 추정입니다. `$request_time`보다 업스트림 시간을 앞에 둔 사용자 정의 형식에서는 다른 칸이 잡힐 수 있습니다.
 - `--security`는 정해진 경로 유형만 세고, 2xx 응답의 실제 내용은 알 수 없습니다. 첫 화면과 크기가 같다는 표시는 추정이므로 의심스러우면 직접 요청해 확인해야 합니다. 문서 루트 안에서 끝나는 정상적인 `../` 링크도 Path traversal로 셉니다.
 - `--ip`, `--uri`, `--status`를 쓰면 기간과 초당 요청 수도 맞는 요청만으로 계산합니다.
 - `--trend`는 응답시간이 있는 로그에서 요청마다 메모리를 조금 더 씁니다.
@@ -229,6 +238,7 @@ JSON 출력에는 같은 내용이 `summary`와 `tables`로 들어가고, 필터
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.10 | 2026-12-03 | 메서드만 잘못된 요청의 URI와 프로토콜 집계, NGINX Ingress 형식의 응답시간, IIS에서 머리말 없이 칸 구성이 바뀌는 줄 |
 | v1.1.9 | 2026-12-03 | `--trend` 추이, `--ip`/`--uri`/`--status` 필터, 보안 항목의 출처 IP, 출력 파일이 입력 로그를 덮어쓰던 문제, IIS `#Fields:` 재등장, 빈 줄 집계 |
 | v1.1.8 | 2026-12-03 | `--security`: 자격 증명 파일, 디렉터리 메타데이터, 경로 탐색 집계, 첫 화면과 같은 크기의 2xx 표시, 3xx 안내 |
 | v1.1.7 | 2026-12-03 | `--security` 옵션: .env, .git, WordPress 로그인 경로 요청 집계와 확인할 사항 안내 |
