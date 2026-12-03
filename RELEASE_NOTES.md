@@ -2,6 +2,14 @@
 
 각 버전의 실행 파일은 같은 이름의 태그와 [Releases](https://github.com/sarcio/aloft/releases)에 있습니다. 버전 번호는 버그 수정이면 끝자리, 기능이나 동작이 바뀌면 가운데 자리를 올립니다.
 
+## v1.1.7 (2026-12-03)
+
+### Added
+- `--security` 옵션: .env 파일(`.env.bak`, `.env.production` 같은 변형 포함), .git 디렉터리, WordPress 로그인 경로(`wp-login.php`) 요청을 찾아 Security Findings에 유형별 요청 수, HTTP 상태별 건수, 확인할 사항을 표시합니다(콘솔, HTML, JSON). 대소문자와 `%2e` 같은 URL 인코딩은 구분하지 않고, 쿼리 문자열은 보지 않습니다. .env나 .git 요청에 2xx 응답이 있으면 실제 응답 내용을 확인하도록 안내합니다. 옵션을 주지 않으면 출력은 이전과 같습니다.
+
+### Tested
+- 회귀 테스트 36개(JDK 8, JDK 17, 실제 Java 5), NASA-HTTP 로그(189만 줄, 힙 64MB)와 Elastic 예제 로그 출력 대조
+
 ## v1.1.6 (2026-12-02)
 
 ### Fixed

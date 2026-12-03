@@ -1,6 +1,6 @@
 # aloft
 
-Access Log File Tester (v1.1.6)
+Access Log File Tester (v1.1.7)
 
 Apache HTTP Server, JEUS 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
 
@@ -98,6 +98,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | `--from`, `--to` | 이 로그 시각 범위만 분석 (`yyyy-MM-dd[ HH:mm[:ss]]`, 양 끝 포함) |
 | `--html` | 결과를 HTML 파일로 저장 |
 | `--json` | 결과를 JSON 파일로 저장 |
+| `--security` | .env 파일, .git 디렉터리, WordPress 로그인 경로 요청을 찾아 Security Findings에 표시 |
 | `-s`, `--server` | 결과를 HTML로 제공 |
 | `-b`, `--bind` | 서버 바인딩 주소 (기본 `127.0.0.1`) |
 | `-p`, `--port` | 서버 포트 (기본 `8080`) |
@@ -139,6 +140,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.7 | 2026-12-03 | `--security` 옵션: .env, .git, WordPress 로그인 경로 요청 집계와 확인할 사항 안내 |
 | v1.1.6 | 2026-12-02 | 목록에 없던 응답 코드만 있는 로그의 코드 표, 제외한 줄이 다른 통계에 남던 문제, `format=` 머리말, 파일 저장 오류 처리 |
 | v1.1.5 | 2026-12-02 | v1.1.4의 메모리 부족과 응답 코드 누락 수정, IPv6, ISO 8601 시각, IIS W3C, 탭 구분 로그, 로캘 소수점 |
 | v1.1.4 | 2026-12-01 | PATCH 등 메서드 지원, 시간 순서가 섞인 로그의 기간과 피크, 잘못된 줄 경고, 정적 요청 분류, 날짜 옵션 검증, 응답시간 소수 |
