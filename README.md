@@ -1,6 +1,6 @@
 # aloft
 
-Access Log File Tester (v1.1.10)
+Access Log File Tester (v1.1.11)
 
 Apache HTTP Server, nginx, IIS, JEUS 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
 
@@ -24,6 +24,7 @@ Apache HTTP Server, nginx, IIS, JEUS 등의 접근 로그를 읽어 요청 통�
 - 초당/분당 최대 요청 수(피크)와 1시간 단위 요청 수를 보여 줍니다.
 - 응답 바이트 통계와 응답시간 통계, 백분위수(p50/p90/p95/p99), 느린 URI 순위를 제공합니다.
 - `--trend`로 시간 구간별 요청 수, 4xx, 5xx, 5xx 비율, 응답시간 p95 추이를 봅니다.
+- `--compare-at`이나 `--compare-files`로 배포 전후 같은 두 구간의 5xx 비율을 비교하고, 변화를 URI 자체의 오류율 변화와 요청 구성 변화로 나눠 봅니다.
 - `--ip`, `--uri`, `--status`로 특정 클라이언트, 경로, 응답 코드의 요청만 골라 다시 집계합니다.
 - `--security`로 .env 파일, .git 디렉터리, 자격 증명 파일, 경로 탐색 같은 스캔 요청을 찾아 상태별 건수, 출처 IP, 확인할 사항을 알려 줍니다.
 - 여러 파일과 gzip 파일을 읽고, `--from`/`--to`로 지정한 시간 범위만 분석할 수 있습니다.
@@ -88,6 +89,42 @@ java -jar aloft.jar -f access_log --trend auto
 | 2026-12-01 10:05 |       25 |   3 |   9 | 36.00 | 2600000 |
 
 ```
+
+### 두 구간 비교 (배포 전후)
+
+`--compare-at 시각`은 그 시각보다 앞선 요청(Before)과 그 시각부터의 요청(After)의 5xx 비율을 비교합니다. 시각은 `--from`과 같은 형식(`yyyy-MM-dd[ HH:mm[:ss]]`)이고 로그에 적힌 시각과 그대로 비교합니다. `--compare-files`는 같은 비교를 첫 로그 파일(Before)과 나머지 파일(After)로 합니다. 둘 중 하나만 쓸 수 있습니다.
+
+```sh
+java -jar aloft.jar -f access_log --compare-at "2026-12-03 14:00"
+java -jar aloft.jar before.log after.log --compare-files
+```
+
+전체 보고서는 평소처럼 모든 요청으로 만들고, 끝에 Comparison이 붙습니다.
+
+```text
+  - Before requests : 43
+  - Before 5xx % : 9.30
+  - After requests : 64
+  - After 5xx % : 6.25
+  - 5xx % change (points) : -3.05
+  - 95% range of the change (points) : -13.57 to 7.46
+  - Change from the 5xx rate of the same URIs (points) : 3.11
+  - Change from the request mix (points) : -6.16
+  - Review : The difference is within what chance alone can produce with these request counts. The 5xx rate of the same URIs went up while the total went down: ...
+
+  <> 5xx Change by URI
+| URI            | Before | Before 5xx % | After | After 5xx % | By rate | By mix |
+| /api/checkout  |     20 |        20.00 |    10 |       30.00 |    3.11 |  -7.72 |
+| /api/order/*   |      0 |            - |     2 |       50.00 |    0.00 |   1.56 |
+```
+
+- `5xx % change`는 After 비율에서 Before 비율을 뺀 값(퍼센트포인트)이고, `95% range`는 요청 수를 감안한 그 값의 범위입니다. 범위가 0을 포함하면 우연으로도 나올 수 있는 차이입니다.
+- 변화는 두 부분으로 나뉘고, 둘을 더하면 전체 변화와 같습니다. `Change from the 5xx rate of the same URIs`는 같은 URI의 오류율이 달라져서 생긴 부분이고, `Change from the request mix`는 오류가 많은 URI와 적은 URI의 요청 비중이 달라져서 생긴 부분입니다.
+- 위 예처럼 전체 비율은 내려갔는데 같은 URI의 오류율은 올라갔다면, 헬스 체크처럼 오류가 없는 요청이 늘어 전체 숫자가 좋아 보이는 것입니다. 이런 경우와 변화의 대부분이 요청 구성에서 온 경우를 Review가 알려 줍니다.
+- `5xx Change by URI` 표는 변화에 크게 기여한 URI를 보여 줍니다(`-mr`의 행 수 제한 적용). By rate와 By mix는 그 URI가 전체 변화에 더한 값입니다. 한쪽에만 있는 URI는 전부 By mix로 셉니다.
+- URI는 쿼리 문자열을 떼고, 숫자이거나 16자 이상의 16진수인 경로 조각을 `*`로 묶습니다(`/order/123`은 `/order/*`).
+- `--ip`, `--uri`, `--from`, `--to`를 함께 주면 그 조건을 통과한 요청만 비교합니다. `--status`와는 함께 쓸 수 없습니다. 시각을 읽지 못한 요청은 `--compare-at`에서 빠지고 그 건수가 표시됩니다.
+- 0.1보다 작은 값은 소수 넷째 자리까지 표시합니다.
 
 ### 특정 요청만 골라 보기
 
@@ -186,6 +223,8 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | `--html` | 결과를 HTML 파일로 저장 |
 | `--json` | 결과를 JSON 파일로 저장 |
 | `--trend` | N분 단위의 요청 수, 4xx, 5xx, 5xx 비율, 응답시간 p95 추이. N은 하루를 나누는 분(1, 5, 10, 15, 30, 60 등)이나 `auto` |
+| `--compare-at` | 이 시각(`yyyy-MM-dd[ HH:mm[:ss]]`) 앞과 뒤의 5xx 비율을 비교하고, 변화를 URI 자체의 변화와 요청 구성 변화로 나눠 표시 |
+| `--compare-files` | 같은 비교를 첫 로그 파일과 나머지 로그 파일로 수행 |
 | `--ip` | 이 클라이언트 IP의 요청만 분석. `.`이나 `:`로 끝나면 접두어 |
 | `--uri` | URI가 이 값으로 시작하는 요청만 분석. `*`로 시작하면 포함 검색 |
 | `--status` | 이 응답 코드(`404`)나 분류(`5xx`)의 요청만 분석 |
@@ -204,7 +243,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 |---|---|
 | 0 | 정상 |
 | 1 | 로그 파일 없음, 입력 없음, 로그를 읽거나 결과 파일을 쓰다가 난 오류 |
-| 2 | 잘못된 옵션, 잘못된 옵션 값, 출력 파일이 입력 로그와 같음 |
+| 2 | 잘못된 옵션, 잘못된 옵션 값, 함께 쓸 수 없는 옵션, 출력 파일이 입력 로그와 같음 |
 
 ## 결과
 
@@ -216,6 +255,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 - Client: OS, 브라우저, 봇 (User-Agent가 있는 경우)
 - Response Bytes: 합계, 평균, 최소, 최대 (값이 있는 경우)
 - Duration: 합계, 평균, 최소, 최대, p50/p90/p95/p99, 총 시간과 평균 시간 기준의 느린 URI 순위 (응답시간 칸이 있는 경우)
+- Comparison: 두 구간의 요청 수와 5xx 비율, 변화와 95% 범위, URI 자체의 변화와 요청 구성 변화, 변화에 크게 기여한 URI 표 (`--compare-at`이나 `--compare-files`를 준 경우)
 - Security Findings: 유형별 요청 수, 상태별 건수, 출처 IP, 확인할 사항 (`--security`를 준 경우)
 
 JSON 출력에는 같은 내용이 `summary`와 `tables`로 들어가고, 필터를 쓴 경우 `filter`에 조건이 기록됩니다.
@@ -231,6 +271,7 @@ JSON 출력에는 같은 내용이 `summary`와 `tables`로 들어가고, 필터
 - `--security`는 정해진 경로 유형만 세고, 2xx 응답의 실제 내용은 알 수 없습니다. 첫 화면과 크기가 같다는 표시는 추정이므로 의심스러우면 직접 요청해 확인해야 합니다. 문서 루트 안에서 끝나는 정상적인 `../` 링크도 Path traversal로 셉니다.
 - `--ip`, `--uri`, `--status`를 쓰면 기간과 초당 요청 수도 맞는 요청만으로 계산합니다.
 - `--trend`는 응답시간이 있는 로그에서 요청마다 메모리를 조금 더 씁니다.
+- 두 구간 비교의 95% 범위는 요청이 서로 독립이라고 보고 계산합니다. 장애 때는 오류가 몰려 나오므로 실제 불확실성은 더 큽니다. 비교 대상은 5xx 비율뿐이고 응답시간은 비교하지 않습니다.
 - 상시 로그 수집, 대시보드, 실시간 모니터링은 지원하지 않습니다.
 - 내장 HTTP 서버에는 인증 기능이 없습니다. `-fi`를 사용하면 로그의 공인 IP 주소가 외부 서비스로 전송됩니다.
 
@@ -238,6 +279,7 @@ JSON 출력에는 같은 내용이 `summary`와 `tables`로 들어가고, 필터
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.11 | 2026-12-04 | `--compare-at`, `--compare-files`: 두 구간의 5xx 비율 비교와 변화 분해 |
 | v1.1.10 | 2026-12-03 | 메서드만 잘못된 요청의 URI와 프로토콜 집계, NGINX Ingress 형식의 응답시간, IIS에서 머리말 없이 칸 구성이 바뀌는 줄 |
 | v1.1.9 | 2026-12-03 | `--trend` 추이, `--ip`/`--uri`/`--status` 필터, 보안 항목의 출처 IP, 출력 파일이 입력 로그를 덮어쓰던 문제, IIS `#Fields:` 재등장, 빈 줄 집계 |
 | v1.1.8 | 2026-12-03 | `--security`: 자격 증명 파일, 디렉터리 메타데이터, 경로 탐색 집계, 첫 화면과 같은 크기의 2xx 표시, 3xx 안내 |
