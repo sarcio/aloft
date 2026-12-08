@@ -2,6 +2,26 @@
 
 각 버전의 실행 파일은 같은 이름의 태그와 [Releases](https://github.com/sarcio/aloft/releases)에 있습니다. 버전 번호는 버그 수정이면 끝자리, 기능이나 동작이 바뀌면 가운데 자리를 올립니다.
 
+## v1.1.14 (2026-12-09)
+
+### Changed (호환되지 않음)
+- JSON 출력(`--json`)의 키를 화면 문구 대신 고정된 camelCase 키로 바꿨습니다. 이전 JSON을 읽던 스크립트는 키를 바꿔야 합니다. 전체 키 목록은 README의 "JSON 출력"에 있습니다.
+  - `summary`: `"Time Summary"` → `time`(`start`, `end`, `totalSecs`, `requestsPerSec`, `peakPerSecond`와 `peakPerMinute`는 `{"count", "at"}` 객체), `"Response Bytes"` → `bytes`(`total`, `average`, `min`, `max`), `Duration` → `duration`(`total`, `average`, `min`, `max`, `p50`~`p99`, `unit`: `ms`, `seconds`, `asLogged`, `mixed`), `Comparison` → `comparison`(`before5xxPercent`, `changeRange95: {"low", "high"}`, `byRatePoints` 등), `"Security Findings"` → `security`(유형별 객체 배열: `finding`, `requests`, `statuses`, `topSources`, `frontPageSize2xx`, `review`)
+  - 맨 위 `perUnit`: `Secs`/`Mins`/`Hrs` → `second`/`minute`/`hour`. 표 행의 `perSecs`/`perMins`/`perHrs` → 항상 `perUnit`
+  - 모든 표에 고정 `id`(`uri.all`, `status`, `time.trend` 등)를 넣었습니다. 응답 코드 표의 `"200 (OK)"` → `"value": "200", "name": "OK"`, 추이 표의 `4xx`/`5xx`/`5xxPercent` → `status4xx`/`status5xx`/`percent5xx`, 비교 표의 `byRate`/`byMix` → `byRatePoints`/`byMixPoints`, 느린 URI 표의 `value` → `uri`
+  - 값이 없으면(`-`) 문자열 대신 `null`, 백분위수를 표본으로 추정했으면 `duration.percentileSample`(`size`, `of`)
+  - 기대 출력이 바뀐 케이스: `json-output`, `trend-json`, `compare-json`, `security-json`, `filter-contains-json`(JSON 부분만, 콘솔 출력은 같음)
+- 버전은 사용자 결정에 따라 1.2.0이 아니라 1.1.14로 올렸습니다.
+
+### Added
+- JSON lines 로그(한 줄에 JSON 객체 하나: nginx `escape=json`, 쿠버네티스, 애플리케이션 접근 로그 등). 흔한 키 이름으로 시각, IP, 요청(또는 메서드, URI, 쿼리, 프로토콜), 응답 코드, 바이트, 응답시간, User-Agent를 정하고, 어느 키로 읽는지 표시합니다. 중첩된 객체(`request.method`), `$time_local` 형식 시각, epoch 초나 밀리초, `_ms`로 끝나는 키의 ms 응답시간, 문자열 이스케이프를 읽습니다. v1.1.13의 "JSON 로그는 지원하지 않음" 오류는 응답 코드 키나 요청 키를 찾지 못할 때만 나오고, 로그에 있는 키 이름을 함께 보여 줍니다.
+- AWS Application Load Balancer 로그. `IP:포트`에서 IP를 꺼내고(IPv6 포함), `elb_status_code`를 응답 코드로(`target_status_code`를 바이트로 잡던 문제 해결), `sent_bytes`를 바이트로, 처리 시간 세 칸의 합을 초 단위 응답시간으로 읽습니다. Duration의 Unit은 `seconds`입니다.
+- 표준 입력: 파일 이름 대신 `-`(또는 `-f -`). gzip도 받습니다. 형식 판별에 쓴 앞부분 5000줄을 기억해 두었다가 이어서 분석하므로 입력을 한 번만 읽습니다. `-`를 두 번 주면 종료 코드 2입니다. `--html`, `--json` 출력 파일 검사에서 `-`를 파일로 보지 않습니다.
+
+### Tested
+- 회귀 테스트 95개(JDK 8, JDK 17, 실제 Java 5). 새 케이스: `aws-alb`(`tests/data/todo/`에서 옮김), `json-nginx`, `json-nested`, `json-no-status`, `stdin`, `stdin-gz`, `stdin-with-file`, `stdin-twice`, `stdin-long`, `stdin-long-file`. `json-lines`는 오류 대신 정상 결과로 바뀌었습니다.
+- NASA-HTTP 로그(189만 줄, 힙 64MB)와 Elastic 예제 로그 콘솔 출력이 v1.1.13과 같음. NASA 로그를 표준 입력으로 줘도 같은 결과(`Total Line Count` 위치만 다름). NASA 로그를 JSON lines로 바꿔 읽으면 응답 코드별 건수가 텍스트와 같음.
+
 ## v1.1.13 (2026-12-08)
 
 ### Fixed

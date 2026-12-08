@@ -1,8 +1,8 @@
 # aloft
 
-Access Log File Tester (v1.1.13)
+Access Log File Tester (v1.1.14)
 
-Apache HTTP Server, nginx, IIS, JEUS 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
+Apache HTTP Server, nginx, IIS, JEUS, AWS ALB 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
 
 이 저장소는 배포 파일(`aloft.jar`)과 사용 문서를 제공합니다.
 
@@ -20,19 +20,20 @@ Apache HTTP Server, nginx, IIS, JEUS 등의 접근 로그를 읽어 요청 통�
 ## 주요 기능
 
 - 로그 형식을 자동으로 추정해 시간대, IP, URI, HTTP 메서드, 응답 코드, 프로토콜, 클라이언트(OS, 브라우저, 봇)별로 집계합니다.
-- Apache common/combined, nginx, NGINX Ingress Controller, IIS W3C 확장 로그, JEUS, 탭으로 구분한 로그를 읽습니다. IPv4와 IPv6 주소, `30/Nov/2026:10:00:01`, `2026.11.30 10:00:01`, ISO 8601 시각을 인식합니다.
+- Apache common/combined, nginx, NGINX Ingress Controller, IIS W3C 확장 로그, JEUS, 탭으로 구분한 로그, AWS Application Load Balancer 로그, 한 줄에 JSON 객체 하나인 로그(JSON lines)를 읽습니다. IPv4와 IPv6 주소, `30/Nov/2026:10:00:01`, `2026.11.30 10:00:01`, ISO 8601 시각을 인식합니다.
 - 초당/분당 최대 요청 수(피크)와 1시간 단위 요청 수를 보여 줍니다.
 - 응답 바이트 통계와 응답시간 통계, 백분위수(p50/p90/p95/p99), 느린 URI 순위를 제공합니다.
 - `--trend`로 시간 구간별 요청 수, 4xx, 5xx, 5xx 비율, 응답시간 p95 추이를 봅니다.
 - `--compare-at`이나 `--compare-files`로 배포 전후 같은 두 구간의 5xx 비율을 비교하고, 변화를 URI 자체의 오류율 변화와 요청 구성 변화로 나눠 봅니다.
 - `--ip`, `--uri`, `--status`로 특정 클라이언트, 경로, 응답 코드의 요청만 골라 다시 집계합니다.
 - `--security`로 .env 파일, .git 디렉터리, 자격 증명 파일, 경로 탐색 같은 스캔 요청을 찾아 상태별 건수, 출처 IP, 확인할 사항을 알려 줍니다.
-- 여러 파일과 gzip 파일을 읽고, `--from`/`--to`로 지정한 시간 범위만 분석할 수 있습니다. 파일마다 형식을 따로 정하므로 Apache 로그와 IIS 로그처럼 형식이 다른 파일을 함께 줄 수 있습니다.
+- 여러 파일과 gzip 파일, 표준 입력(`-`)을 읽고, `--from`/`--to`로 지정한 시간 범위만 분석할 수 있습니다. 파일마다 형식을 따로 정하므로 Apache 로그와 IIS 로그처럼 형식이 다른 파일을 함께 줄 수 있습니다.
 - UTC 오프셋이 다른 요청(`+0900`과 `+0000`)이 섞여 있으면 첫 요청의 오프셋으로 시각을 맞춰 집계합니다.
 - 콘솔, HTML 파일, JSON 파일로 출력하고, 내장 HTTP 서버로 결과를 브라우저에서 볼 수 있습니다.
 - `-fi`로 공인 IP의 국가, 도시, 기관을 조회합니다. 외부 통신은 이 옵션을 쓸 때만 발생합니다.
 - 응답 코드가 없거나 잘못된 줄, 빈 줄, `#`이나 `format=`으로 시작하는 머리말은 요청 수에서 빼고, 제외한 줄 수를 경고로 알립니다.
-- 시간, 클라이언트 IP, 응답 코드 칸을 찾지 못하면 경고하고, 접근 로그가 아닌 파일이나 JSON 로그는 오류(종료 코드 1)로 알려 잘못 읽은 결과를 정상처럼 보이지 않게 합니다.
+- 시간, 클라이언트 IP, 응답 코드 칸을 찾지 못하면 경고하고, 접근 로그가 아닌 파일이나 응답 코드 키가 없는 JSON 로그는 오류(종료 코드 1)로 알려 잘못 읽은 결과를 정상처럼 보이지 않게 합니다.
+- JSON 출력은 고정된 camelCase 키와 숫자 값을 써서 스크립트에서 바로 읽을 수 있습니다.
 - 고유 URI나 IP가 아주 많은 로그는 `--maxkeys` 상한으로 드문 값을 버려 메모리를 일정하게 유지합니다.
 
 ## 요구사항
@@ -65,6 +66,15 @@ java -jar aloft.jar -f /var/log/httpd/access_log -mr 100
 ```sh
 java -jar aloft.jar /var/log/httpd/access_log*
 java -jar aloft.jar -f access_log --from "2026-11-30 09:00" --to "2026-11-30 10:00"
+
+```
+
+파일 이름 대신 `-`를 주면 표준 입력을 읽습니다. gzip도 그대로 받습니다. 표준 입력은 한 번만 읽을 수 있으므로, 형식을 정하는 데 쓴 앞부분(빈 줄이 아닌 5000줄)을 기억해 두었다가 이어서 분석합니다. `-`는 한 번만 줄 수 있고, 다른 파일과 함께 줄 수 있습니다.
+
+```sh
+zcat access_log.*.gz | java -jar aloft.jar -
+kubectl logs deploy/ingress-nginx-controller | java -jar aloft.jar -f -
+java -jar aloft.jar before.log - --compare-files < after.log
 
 ```
 
@@ -203,6 +213,10 @@ java -jar aloft.jar -f access_log --security --status 2xx
 2026-11-30 01:00:00 GET /default.aspx id=1 203.0.113.9 Mozilla/5.0+(Windows+NT+10.0) 200 1500 15
 # ISO 8601 시각, IPv6 주소
 2001:db8::1 - - [2026-11-30T10:00:00+09:00] "GET / HTTP/1.1" 200 593
+# AWS Application Load Balancer
+https 2026-12-01T01:00:01.123456Z app/my-lb/50dc6c495c0c9188 203.0.113.1:45671 10.0.0.5:80 0.001 0.021 0.000 200 200 34 366 "GET https://www.example.com:443/api/a1?x=1 HTTP/1.1" "curl/7.46.0" ...
+# JSON lines (nginx log_format escape=json, 쿠버네티스 등)
+{"time":"2026-12-01T10:00:01+09:00","remote_addr":"203.0.113.1","request":"GET /api/a1 HTTP/1.1","status":200,"body_bytes_sent":123,"request_time":0.011}
 
 ```
 
@@ -213,6 +227,20 @@ java -jar aloft.jar -f access_log --security --status 2xx
 - IIS의 `#Fields:` 머리말은 그 파일 안에서만 적용합니다.
 - 날짜와 시간이 따로 있는 칸(`2026-11-30 10:00:00+09:00`)에 붙은 오프셋도 읽습니다. 날짜 표기가 다른 파일을 함께 읽으면 첫 요청의 표기로 통일해 보여 줍니다.
 - IIS 로그에서 새 `#Fields:` 없이 다른 칸 구성의 줄이 이어지면, 앞서 나온 머리말 중 칸 수가 같은 것으로 읽습니다. 맞는 머리말이 없으면 그 줄은 제외하고 경고합니다.
+- AWS ALB 로그는 `클라이언트:포트`에서 IP만 쓰고(IPv6 포함), 응답 코드는 `elb_status_code`(대상에 닿지 못한 502도 셉니다), 바이트는 `sent_bytes`, 응답시간은 `request_processing_time`, `target_processing_time`, `response_processing_time`의 합(초)입니다. 셋 중 `-1`이 있는 요청은 응답시간에서 뺍니다. URI는 `https://호스트:포트`를 떼고 경로와 쿼리만 씁니다. 읽기 시작할 때 `AWS ALB access log`라고 표시합니다.
+- JSON lines는 흔한 키 이름으로 칸을 정하고, 무엇을 어느 키로 읽는지 시작할 때 표시합니다. 키 이름은 대소문자를 구분하지 않고, 중첩된 객체는 `request.method`처럼 이어 붙인 키의 마지막 이름으로도 찾습니다. 각 항목은 샘플 줄의 절반 넘게 가진 키 중 아래 표에서 앞에 있는 것을 씁니다.
+
+| 항목 | 찾는 키 (앞에 있는 것 우선) |
+|---|---|
+| 클라이언트 IP | `remote_addr`, `client_ip`, `clientip`, `clientIP`, `client_addr`, `remote_ip`, `remoteIp`, `ip`, `client` |
+| 시각 | `time`, `timestamp`, `@timestamp`, `time_local`, `time_iso8601`, `datetime`, `date`, `ts`, `msec`. ISO 8601, `01/Dec/2026:10:00:01 +0900`, epoch 초나 밀리초(UTC로 바꿈) |
+| 요청 | `request`(`GET /a HTTP/1.1`), 또는 메서드 `method`, `request_method`, `http_method`, `verb`와 URI `request_uri`, `uri`, `path`, `url`, `request_path`, `requestUri`, 쿼리 `args`, `query_string`, `query`, `querystring`, 프로토콜 `protocol`, `server_protocol`, `http_version`, `proto` |
+| 응답 코드 | `status`, `status_code`, `statusCode`, `response_status`, `http_status`, `response_code`, `code` (숫자나 문자열) |
+| 바이트 | `body_bytes_sent`, `bytes_sent`, `bytes`, `response_size`, `size`, `bytes_out`, `sent_bytes` |
+| 응답시간 | `request_time`, `duration`, `upstream_response_time`, `response_time`, `latency`, `elapsed`, `request_duration`, `duration_ms`, `latency_ms`, `elapsed_ms`, `response_time_ms`, `took`. 키 이름이 `ms`로 끝나면 ms, 그 밖에는 적힌 그대로 |
+| User-Agent | `http_user_agent`, `user_agent`, `userAgent`, `agent`, `ua` |
+
+- JSON lines에서 응답 코드 키나 요청(`request`나 URI) 키를 찾지 못하면, 로그에 있는 키 이름을 보여 주고 종료 코드 1로 끝납니다. JSON이 아닌 줄이나 깨진 줄은 응답 코드 없는 줄처럼 요청 수에서 빼고 경고합니다. 문자열의 이스케이프(`\"`, `\\`, `\u00e9`, nginx의 `\x22`)를 풉니다.
 
 ### 웹으로 보기
 
@@ -231,11 +259,11 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 |---|---|
 | `-h`, `--help` | 도움말 |
 | `-v`, `--version` | 버전 출력 |
-| `-f`, `--filename` | 접근 로그 파일. 여러 번 쓰거나 `-f` 없이 파일 이름만 나열해도 됩니다. gzip 파일도 읽습니다 |
+| `-f`, `--filename` | 접근 로그 파일. 여러 번 쓰거나 `-f` 없이 파일 이름만 나열해도 됩니다. gzip 파일도 읽습니다. `-`는 표준 입력(한 번만) |
 | `-e`, `--encoding` | 로그 파일 문자셋 (예: `UTF-8`, 기본: JVM 기본값) |
 | `--from`, `--to` | 이 로그 시각 범위만 분석 (`yyyy-MM-dd[ HH:mm[:ss]]`, 양 끝 포함) |
 | `--html` | 결과를 HTML 파일로 저장 |
-| `--json` | 결과를 JSON 파일로 저장 |
+| `--json` | 결과를 JSON 파일로 저장 (키는 아래 "JSON 출력") |
 | `--trend` | N분 단위의 요청 수, 4xx, 5xx, 5xx 비율, 응답시간 p95 추이. N은 하루를 나누는 분(1, 5, 10, 15, 30, 60 등)이나 `auto` |
 | `--compare-at` | 이 시각(`yyyy-MM-dd[ HH:mm[:ss]]`) 앞과 뒤의 5xx 비율을 비교하고, 변화를 URI 자체의 변화와 요청 구성 변화로 나눠 표시 |
 | `--compare-files` | 같은 비교를 첫 로그 파일과 나머지 로그 파일로 수행 |
@@ -259,8 +287,8 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | 코드 | 의미 |
 |---|---|
 | 0 | 정상 |
-| 1 | 로그 파일 없음, 디렉터리를 줌, 입력 없음, JSON 로그, 요청을 하나도 찾지 못함, 응답 코드가 없는 줄이 요청보다 많음(접근 로그가 아니거나 읽지 못하는 형식), 메모리 부족, 로그를 읽거나 결과 파일을 쓰다가 난 오류 |
-| 2 | 잘못된 옵션, 잘못된 옵션 값, 함께 쓸 수 없는 옵션, 출력 파일이 입력 로그와 같음 |
+| 1 | 로그 파일 없음, 디렉터리를 줌, 입력 없음, 응답 코드나 요청 키를 찾지 못한 JSON 로그, 요청을 하나도 찾지 못함, 응답 코드가 없는 줄이 요청보다 많음(접근 로그가 아니거나 읽지 못하는 형식), 메모리 부족, 로그를 읽거나 결과 파일을 쓰다가 난 오류 |
+| 2 | 잘못된 옵션, 잘못된 옵션 값, 함께 쓸 수 없는 옵션, 출력 파일이 입력 로그와 같음, 표준 입력(`-`)을 두 번 줌 |
 
 ## 결과
 
@@ -275,12 +303,96 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 - Comparison: 두 구간의 요청 수와 5xx 비율, 변화와 95% 범위, URI 자체의 변화와 요청 구성 변화, 변화에 크게 기여한 URI 표 (`--compare-at`이나 `--compare-files`를 준 경우)
 - Security Findings: 유형별 요청 수, 상태별 건수, 출처 IP, 확인할 사항 (`--security`를 준 경우)
 
-JSON 출력에는 같은 내용이 `summary`와 `tables`로 들어가고, 필터를 쓴 경우 `filter`에 조건이 기록됩니다.
+### JSON 출력
+
+`--json`은 같은 내용을 고정된 키로 씁니다. 키는 화면 문구나 단위에 따라 바뀌지 않고, 숫자는 JSON 숫자로 씁니다. 값이 없으면(`-`) `null`입니다. v1.1.14에서 키가 바뀌었습니다(아래 "v1.1.13 이전과 다른 점").
+
+```json
+{
+  "aloft": "1.1.14",
+  "files": ["access.log"],
+  "filter": {"ip": null, "uri": "/api/", "status": "5xx"},
+  "maxKeysReached": 100000,
+  "totalLines": 7,
+  "perUnit": "second",
+  "summary": {
+    "time": {
+      "start": "30/Nov/2026:10:00:01",
+      "end": "30/Nov/2026:10:00:07",
+      "totalSecs": 6,
+      "requestsPerSec": 1.1667,
+      "peakPerSecond": {"count": 1, "at": "30/Nov/2026:10:00:01"},
+      "peakPerMinute": {"count": 7, "at": "30/Nov/2026:10:00"}
+    },
+    "bytes": {"total": 3892, "average": 778, "min": 120, "max": 2048},
+    "duration": {"total": 31244300, "average": 4463471, "min": 500, "max": 30000000,
+                 "p50": 15000, "p90": 30000000, "p95": 30000000, "p99": 30000000,
+                 "percentileSample": {"size": 1000000, "of": 1891714}, "unit": "asLogged"},
+    "comparison": {...},
+    "security": [...]
+  },
+  "tables": [
+    {"id": "ip.all", "title": "IP Address / All IP Address", "rows": [
+        {"value": "10.0.0.1", "count": 2, "perUnit": 0.3333}
+      ]},
+    {"id": "status", "title": "HTTP Response Code / All Response Code", "rows": [
+        {"value": "200", "name": "OK", "count": 4, "perUnit": 0.6667}
+      ]}
+  ]
+}
+
+```
+
+- `filter`는 필터를 줬을 때만, `maxKeysReached`는 드문 값을 버렸을 때만, `percentileSample`은 백분위수를 표본으로 추정했을 때만 들어갑니다. `summary`의 `bytes`, `duration`, `comparison`, `security`는 그 결과가 있을 때만 들어갑니다.
+- `perUnit`은 표의 `perUnit` 열의 단위로 `second`, `minute`, `hour` 중 하나입니다(로그 기간과 요청 수에 따라 정해짐). 콘솔의 `Per Secs`/`Per Mins`/`Per Hrs`와 같습니다.
+- `duration.unit`: `ms`, `seconds`(AWS ALB), `asLogged`(로그에 적힌 그대로: Apache `%D`는 마이크로초, `%T`와 nginx `$request_time`은 초), `mixed`(형식이 다른 파일의 단위가 섞임, 환산하지 않음)
+- `time.start`, `time.end`, `peak*.at`은 로그에 적힌 표기 그대로입니다.
+
+| `summary` 키 | 들어가는 값 |
+|---|---|
+| `time` | `start`, `end`, `totalSecs`, `requestsPerSec`, `peakPerSecond`/`peakPerMinute`의 `count`와 `at` |
+| `bytes` | `total`, `average`, `min`, `max` |
+| `duration` | `total`, `average`, `min`, `max`, `p50`, `p90`, `p95`, `p99`, `percentileSample`의 `size`와 `of`, `unit` |
+| `comparison` | `at`(`--compare-at`) 또는 `beforeFile`과 `afterFiles`(`--compare-files`), `requestsWithoutTime`, `beforeRequests`, `before5xx`, `before5xxPercent`, `afterRequests`, `after5xx`, `after5xxPercent`, `change5xxPoints`, `changeRange95`의 `low`와 `high`, `byRatePoints`, `byMixPoints`, `review` |
+| `security` | 유형마다 객체 하나: `finding`(유형 이름), `requests`, `statuses`(응답 코드별 건수), `topSources`(`ip`, `count`), `frontPageSize2xx`(`bytes`, `count`), `review` |
+
+| 표 `id` | 열 |
+|---|---|
+| `time.byHour`, `ip.all`, `ip.cClass`, `ip.private`, `method`, `uri.all`, `uri.withoutQuery`, `uri.dynamic`, `uri.extension`, `uri.status200`, `uri.status403`, `uri.status404`, `uri.status5xx`, `uri.cgi`, `protocol`, `client.os`, `client.browser` | `value`, `count`, `perUnit` |
+| `status` | `value`(응답 코드), `name`(이름), `count`, `perUnit` |
+| `time.trend` (`--trend`) | `time`, `requests`, `status4xx`, `status5xx`, `percent5xx`, `p95`(응답시간이 있을 때) |
+| `comparison.byUri` | `uri`, `beforeRequests`, `before5xxPercent`, `afterRequests`, `after5xxPercent`, `byRatePoints`, `byMixPoints` |
+| `duration.slowestByTotal`, `duration.slowestByAverage` | `uri`, `count`, `total`, `average`, `max` |
+
+`title`은 화면의 표 제목이라 바뀔 수 있으니, 표는 `id`로 찾습니다.
+
+#### v1.1.13 이전과 다른 점
+
+호환되지 않는 변경입니다. 이전 JSON을 읽던 스크립트는 키를 바꿔야 합니다.
+
+| v1.1.13 이전 | v1.1.14 |
+|---|---|
+| `"perUnit": "Secs"`, `"Mins"`, `"Hrs"` | `"second"`, `"minute"`, `"hour"` |
+| 표 행의 `perSecs`, `perMins`, `perHrs` | `perUnit` |
+| `summary."Time Summary"."Start time"` 등 화면 문구 | `summary.time.start` 등 고정 키 |
+| `"Peak per second": "1 (30/Nov/2026:10:00:01)"` | `"peakPerSecond": {"count": 1, "at": "30/Nov/2026:10:00:01"}` |
+| `summary."Response Bytes"."Total Bytes"` | `summary.bytes.total` |
+| `summary.Duration."Total Duration"`, `"Unit": "as logged (...)"` | `summary.duration.total`, `"unit": "asLogged"` |
+| `summary.Comparison`의 `"Before 5xx %"`, `"95% range of the change (points)": "-13.57 to 7.46"` 등 | `summary.comparison.before5xxPercent`, `"changeRange95": {"low": -13.57, "high": 7.46}` 등 |
+| `summary."Security Findings"."Environment file HTTP 404"` 등 한 줄씩 | `summary.security` 배열의 유형별 객체 |
+| 응답 코드 표의 `"value": "200 (OK)"` | `"value": "200", "name": "OK"` |
+| 추이 표의 `4xx`, `5xx`, `5xxPercent` | `status4xx`, `status5xx`, `percent5xx` |
+| 비교 표의 `byRate`, `byMix` | `byRatePoints`, `byMixPoints` |
+| 느린 URI 표의 `value` | `uri` |
+| 표에 `id` 없음 | 모든 표에 `id` |
+| 값이 `-`이면 문자열 `"-"` | `null` |
 
 ## 제한 사항
 
 - 로그 형식을 파일마다 몇 줄의 샘플로 추정하므로, 한 파일 안에 형식이 섞인 로그에서는 칸을 잘못 잡을 수 있습니다.
-- 형식을 추정하다가 시간, 클라이언트 IP, 응답 코드 칸 중 찾지 못한 것이 있으면 파일마다 `WARNING`으로 알립니다. 이때 그 칸을 쓰는 결과는 비어 있거나 틀립니다. JSON 로그(한 줄에 JSON 객체 하나), AWS ALB, HAProxy, Squid 로그는 아직 읽지 못합니다.
+- 형식을 추정하다가 시간, 클라이언트 IP, 응답 코드 칸 중 찾지 못한 것이 있으면 파일마다 `WARNING`으로 알립니다. 이때 그 칸을 쓰는 결과는 비어 있거나 틀립니다. HAProxy, Squid 로그와 `2026/12/01` 같은 슬래시 날짜는 아직 읽지 못합니다.
+- JSON lines는 위 표의 키 이름만 압니다. 다른 이름을 쓰는 로그는 키를 못 찾았다는 오류나 경고가 나옵니다. 한 키에 여러 값이 든 경우(`upstream_response_time`의 `0.010, 0.002` 등)는 그 요청의 응답시간을 빼고, 같은 키가 숫자인 요청만 셉니다. JSON lines는 같은 로그의 텍스트 형식보다 30% 정도 느립니다.
+- 표준 입력은 앞부분 5000줄로 형식을 정합니다(파일은 파일 전체에서 고른 샘플). 그래서 앞부분과 뒷부분의 형식이 다르면 칸을 잘못 잡을 수 있습니다. 표준 입력을 읽을 때는 `Total Line Count`가 분석이 끝난 뒤에 나옵니다.
 - 고유 URI나 IP가 `--maxkeys`보다 많으면(쿼리에 토큰이 붙은 URI 등) 메모리를 일정하게 유지하려고 읽는 동안 드물게 나온 값을 버리고 `NOTE`로 알립니다. 자주 나온 값의 건수는 정확하지만, 드문 값은 빠지거나 적게 셀 수 있습니다. 이때 JSON에는 `maxKeysReached`가 들어갑니다. 응답시간이 보관 한도보다 많으면 백분위수는 무작위 표본으로 추정하고 Percentile 줄에 표본 크기를 표시합니다(합계, 평균, 최소, 최대는 모든 요청으로 계산).
 - 그래도 메모리가 부족하면 `ERROR: out of memory`로 종료 코드 1이 됩니다. `java -Xmx1g -jar aloft.jar ...`처럼 힙을 늘리거나 `--maxkeys`를 낮춥니다. 고유 URI 300만 개인 로그는 힙 256MB로 처리됩니다.
 - 로그 파일은 JVM 기본 문자셋으로 읽습니다. 한글 URI 등이 깨지면 `-e UTF-8`처럼 문자셋을 지정합니다.
@@ -298,6 +410,7 @@ JSON 출력에는 같은 내용이 `summary`와 `tables`로 들어가고, 필터
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.14 | 2026-12-09 | JSON lines 로그, AWS ALB 로그, 표준 입력(`-`) 읽기, JSON 출력의 고정 키(호환되지 않는 변경) |
 | v1.1.13 | 2026-12-08 | 형식을 읽지 못하면 경고하고 종료 코드 1, JSON 로그와 디렉터리 입력 오류, 고유 URI가 아주 많은 로그의 메모리 상한(`--maxkeys`), 메모리 부족 안내 |
 | v1.1.12 | 2026-12-08 | 형식이 다른 파일을 함께 읽을 때 요청이 빠지던 문제, UTC 오프셋이 다른 시각 맞춤, 서머타임을 걸친 로그의 기간 계산, 단위가 섞인 응답시간 표시 |
 | v1.1.11 | 2026-12-04 | `--compare-at`, `--compare-files`: 두 구간의 5xx 비율 비교와 변화 분해 |
