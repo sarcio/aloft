@@ -2,6 +2,16 @@
 
 각 버전의 실행 파일은 같은 이름의 태그와 [Releases](https://github.com/sarcio/aloft/releases)에 있습니다. 버전 번호는 버그 수정이면 끝자리, 기능이나 동작이 바뀌면 가운데 자리를 올립니다.
 
+## v1.1.16 (2026-12-09)
+
+### Added
+- `--interactive`: 보고서를 출력한 뒤 `--incident`가 모은 결과를 번호로 탐색합니다. 구간 목록, 구간(요약, 경로 목록, `c` 재현 명령, `l` 볼 줄, `b` 뒤로), 경로(구간 안과 기준 구간의 건수, 파일 이름과 줄 번호가 붙은 가린 예시 줄, 그 경로만 보는 재현 명령) 순이고 `q`나 입력 끝으로 종료합니다. `h`는 도움말이고 `back`, `quit`, `help`도 받습니다(moana와 같은 이름). 대소문자와 앞뒤 공백은 무시하고 잘못된 입력은 이유를 알리고 다시 묻습니다. 두드러진 구간이 없으면 전체 요청 수와 응답 코드만 보여 줍니다. `--incident`가 이미 모은 결과를 쓰므로 로그를 다시 읽지 않고, 옵션을 주지 않으면 출력은 v1.1.15와 같습니다.
+- 표준 입력 로그(`-`), `--server`, 로그 파일 없음과 함께 쓰면 종료 코드 2입니다(키를 표준 입력으로 읽고, 서버와는 화면이 겹치고, 파일 이름 묻기와 키 입력이 섞이기 때문).
+- 이번에는 탐색만 합니다. 조건을 바꿔 다시 분석하는 기능은 옵션과 집계 상태가 static이고 입력 오류에서 바로 종료하는 구조를 손본 뒤에 넣습니다.
+
+### Tested
+- 회귀 테스트 117개. 새 케이스 7개: `incident-interactive`, `incident-interactive-none`, `incident-interactive-end`, `incident-interactive-stdin`, `incident-interactive-server`, `incident-interactive-nofile`, `incident-interactive-status`. 기존 케이스의 기대 출력은 바뀌지 않았습니다.
+
 ## v1.1.15 (2026-12-09)
 
 ### Added

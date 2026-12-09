@@ -1,6 +1,6 @@
 # aloft
 
-Access Log File Tester (v1.1.15)
+Access Log File Tester (v1.1.16)
 
 Apache HTTP Server, nginx, IIS, JEUS, AWS ALB 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
 
@@ -207,6 +207,19 @@ zcat access_log.*.gz | java -jar aloft.jar --incident -
 
 ```
 
+`--interactive`를 주면(`--incident`도 함께 켜집니다) 보고서를 모두 출력한 뒤 번호로 탐색하는 화면이 이어집니다. 이미 모은 결과를 펼쳐 볼 뿐이라 로그를 다시 읽지 않고, 시간, 상태 코드, URI를 다시 입력하거나 재현 명령을 복사할 필요 없이 구간에서 경로, 원본 줄까지 내려갈 수 있습니다.
+
+```sh
+java -jar aloft.jar -f access_log --interactive
+```
+
+- 구간 목록에서 번호를 고르면 그 구간의 요약(기준과의 차이, 몰린 경로, 클라이언트 수, 재현 명령)과 경로 목록이 나옵니다.
+- 경로 번호를 고르면 그 경로의 구간 안 실패 건수와 기준 구간의 건수, 파일 이름과 줄 번호가 붙은 예시 줄(가림 처리됨, 경로당 최대 3줄), 그 경로만 보는 재현 명령이 나옵니다.
+- `c`는 구간의 재현 명령, `l`은 구간의 볼 줄, `b`(또는 `back`)는 구간 목록으로 돌아가기, `q`(또는 `quit`)나 입력 끝은 종료, `h`(또는 `help`)는 도움말입니다. 대소문자와 앞뒤 공백은 무시하고, 잘못된 입력은 이유를 알리고 다시 묻습니다.
+- 두드러진 구간이 없으면 전체 요청 수와 응답 코드만 보여 주고 끝납니다.
+- 로그를 표준 입력(`-`)으로 주면 키를 읽을 수 없고, `--server`와는 함께 쓸 수 없고, 로그 파일을 주지 않으면 파일 이름을 묻지 않으므로 모두 종료 코드 2입니다.
+- 이번 버전은 이미 모은 결과를 탐색만 합니다. 조건을 바꿔 다시 분석하는 기능은 없습니다.
+
 ```text
 ##### Incident Summary
   - Worst window : 1995-07-12 10:20 ~ 10:24, 404 responses 41 of 441 requests (9.30%), baseline 0.28% in the previous 60 minutes (1995-07-12 09:20 ~ 10:19): 39.8 more than the baseline rate gives
@@ -309,6 +322,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | `--uri` | URI가 이 값으로 시작하는 요청만 분석. `*`로 시작하면 포함 검색 |
 | `--status` | 이 응답 코드(`404`)나 분류(`5xx`)의 요청만 분석 |
 | `--incident` | 404, 429, 5xx, 느린 응답이 기준보다 두드러지게 많은 구간과 그 경로, 볼 원본 줄, 재현 명령, 관측 공백, 404 경로의 Referer를 결과 맨 앞의 Incident Summary와 Incident Analysis에 표시 (위 "장애 구간 찾기") |
+| `--interactive` | 보고서를 출력한 뒤 `--incident`의 구간, 경로, 예시 줄을 번호로 탐색합니다(`b` 뒤로, `c` 재현 명령, `l` 볼 줄, `h` 도움말, `q` 종료). `--incident`도 켜지며 표준 입력 로그(`-`), `--server`, 파일 없음과는 쓸 수 없습니다 |
 | `--baseline` | `--incident`의 기준: `previous`(직전 60분, 기본), `day`(다른 날의 같은 시간), `weekday`(다른 주의 같은 요일과 시간). 주면 `--incident`도 켜집니다 |
 | `--security` | .env 파일, .git 디렉터리, 자격 증명 파일, 디렉터리 메타데이터, 경로 탐색(`../`), WordPress 로그인 경로 요청을 찾아 Security Findings에 표시 |
 | `-s`, `--server` | 결과를 HTML로 제공 |
@@ -328,7 +342,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 |---|---|
 | 0 | 정상 |
 | 1 | 로그 파일 없음, 디렉터리를 줌, 입력 없음, 응답 코드나 요청 키를 찾지 못한 JSON 로그, 요청을 하나도 찾지 못함, 응답 코드가 없는 줄이 요청보다 많음(접근 로그가 아니거나 읽지 못하는 형식), 메모리 부족, 로그를 읽거나 결과 파일을 쓰다가 난 오류 |
-| 2 | 잘못된 옵션, 잘못된 옵션 값, 함께 쓸 수 없는 옵션(`--compare-at`과 `--compare-files`, 비교나 `--incident`와 `--status` 등), 출력 파일이 입력 로그와 같음, 표준 입력(`-`)을 두 번 줌 |
+| 2 | 잘못된 옵션, 잘못된 옵션 값, 함께 쓸 수 없는 옵션(`--compare-at`과 `--compare-files`, 비교나 `--incident`와 `--status` 등), 출력 파일이 입력 로그와 같음, 표준 입력(`-`)을 두 번 줌, `--interactive`를 표준 입력 로그, `--server`, 파일 없이 줌 |
 
 ## 결과
 
@@ -351,7 +365,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 ```json
 {
-  "aloft": "1.1.15",
+  "aloft": "1.1.16",
   "files": ["access.log"],
   "filter": {"ip": null, "uri": "/api/", "status": "5xx"},
   "maxKeysReached": 100000,
@@ -462,6 +476,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.16 | 2026-12-09 | `--interactive`: `--incident` 결과를 구간, 경로, 예시 줄 순으로 번호로 탐색 |
 | v1.1.15 | 2026-12-09 | `--incident`: 이상 구간 탐지와 경로별 기여, 원본 줄 번호와 가린 예시 줄, 재현 명령, 관측 공백, 404 경로의 Referer, `--baseline` |
 | v1.1.14 | 2026-12-09 | JSON lines 로그, AWS ALB 로그, 표준 입력(`-`) 읽기, JSON 출력의 고정 키(호환되지 않는 변경) |
 | v1.1.13 | 2026-12-08 | 형식을 읽지 못하면 경고하고 종료 코드 1, JSON 로그와 디렉터리 입력 오류, 고유 URI가 아주 많은 로그의 메모리 상한(`--maxkeys`), 메모리 부족 안내 |
