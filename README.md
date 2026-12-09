@@ -1,6 +1,6 @@
 # aloft
 
-Access Log File Tester (v1.1.16)
+Access Log File Tester (v1.1.17)
 
 Apache HTTP Server, nginx, IIS, JEUS, AWS ALB 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
 
@@ -48,7 +48,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log
 
 ```
 
-`-f`를 생략하면 로그 파일 경로를 물어봅니다. 결과는 아래처럼 파일로 저장할 수 있습니다. 배너와 진행 메시지도 표와 함께 stdout으로 나가므로 파일에 같이 들어가고, 경고와 오류만 stderr로 나갑니다.
+`-f`를 생략하면 로그 파일 경로를 물어봅니다. 경로를 따옴표째 붙여 넣어도 따옴표를 벗겨 읽고, 없는 파일이면 이유를 알리고 다시 묻고, `h`(또는 `help`)는 도움말, `q`(또는 `quit`)는 종료(코드 0)입니다. 빈 줄이나 입력 끝은 `no file name given`과 종료 코드 1입니다. 결과는 아래처럼 파일로 저장할 수 있습니다. 배너와 진행 메시지도 표와 함께 stdout으로 나가므로 파일에 같이 들어가고, 경고와 오류만 stderr로 나갑니다.
 
 ```sh
 java -jar aloft.jar -f /var/log/httpd/access_log > result.txt
@@ -365,7 +365,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 ```json
 {
-  "aloft": "1.1.16",
+  "aloft": "1.1.17",
   "files": ["access.log"],
   "filter": {"ip": null, "uri": "/api/", "status": "5xx"},
   "maxKeysReached": 100000,
@@ -476,6 +476,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.17 | 2026-12-09 | 인자 없이 시작했을 때의 파일 이름 질문: 따옴표 제거, 없는 파일은 다시 묻기, `h` 도움말, `q` 종료 |
 | v1.1.16 | 2026-12-09 | `--interactive`: `--incident` 결과를 구간, 경로, 예시 줄 순으로 번호로 탐색 |
 | v1.1.15 | 2026-12-09 | `--incident`: 이상 구간 탐지와 경로별 기여, 원본 줄 번호와 가린 예시 줄, 재현 명령, 관측 공백, 404 경로의 Referer, `--baseline` |
 | v1.1.14 | 2026-12-09 | JSON lines 로그, AWS ALB 로그, 표준 입력(`-`) 읽기, JSON 출력의 고정 키(호환되지 않는 변경) |
