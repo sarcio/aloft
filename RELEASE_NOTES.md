@@ -2,6 +2,32 @@
 
 각 버전의 실행 파일은 같은 이름의 태그와 [Releases](https://github.com/sarcio/aloft/releases)에 있습니다. 버전 번호는 버그 수정이면 끝자리, 기능이나 동작이 바뀌면 가운데 자리를 올립니다.
 
+## v1.1.15 (2026-12-09)
+
+### Added
+- `--incident`: 시간을 지정하지 않고 로그 전체를 5분(`--trend N`이면 N분) 구간으로 나눠, 404, 429, 5xx, 느린 응답(로그 전체 p95를 1, 2, 5 단위로 올린 기준 이상)이 기준보다 두드러지게 많은 구간을 찾습니다. 실패가 5건 이상이고 기준 비율로 예상한 건수보다 3건 이상, 표준편차의 3배 이상 많은 구간을 초과 실패 건수 순으로 5개까지 보여 줍니다.
+  - 기준은 직전 60분이고, `--baseline day`(다른 날 같은 시간), `--baseline weekday`(다른 주 같은 요일과 시간)를 고를 수 있습니다. 기준의 요청이 20건보다 적으면 로그 전체(그 구간 제외)를 쓰고 이유를 적습니다.
+  - 구간마다 기준과의 차이, 초과 실패 건수, 그 증가에 기여한 경로(`--compare-at`과 같은 분해로 비율 변화와 구성 변화를 나눔, 숫자 id는 `*`로 묶음), 실패가 몰린 디렉터리나 경로, 실패를 보낸 클라이언트 수, 요청이 적은 경로의 첫 실패, 같은 종류로 이어진 구간의 시작 시각을 보여 줍니다.
+  - 원본까지 내려가기: 몰린 경로의 실패 요청을 파일 이름과 줄 번호로 보여 주고, 클라이언트 주소 일부, 사용자 이름, 쿼리 값을 가린 예시 줄과 같은 조건을 다시 보는 명령(`--from`, `--to`, `--status`, `--uri`, `--trend 1`)을 붙입니다.
+  - 관측 공백: 직전 60분으로 보면 10건 이상 있었어야 하는데 요청이 하나도 없는 시간
+  - 깨진 링크: 404 경로마다 Referer를 세어, 한 페이지가 대부분을 보낸 경로는 고칠 페이지 후보로, Referer가 빈 요청이 대부분인 경로는 직접 요청(외부 링크, 북마크, 도구)으로 나눕니다. Referer는 combined 형식, IIS `cs(Referer)`, JSON lines의 `http_referer` 같은 키에서 읽습니다.
+  - 결과 맨 앞(콘솔, HTML, JSON의 `incident`)에 "가장 나쁜 구간, 시작 시각, 몰린 경로, 볼 줄, 재현 명령, 관측 공백, 깨진 링크"를 요약하고, 자세한 내용은 Incident Analysis에 둡니다.
+  - 로그를 두 번 읽습니다(두 번째에는 보여 줄 구간과 기준 구간만 경로별로 셈). 표준 입력은 처음 읽을 때 임시 gzip 파일에 복사해 둡니다. 보관하는 값은 구간마다 숫자 몇 개와 고정 개수의 예시 줄이라 메모리가 로그 크기에 비례하지 않습니다.
+- `--baseline previous|day|weekday`. 주면 `--incident`도 켜집니다. `--incident`와 `--status`를 함께 주면 종료 코드 2입니다.
+
+### Fixed
+- Java 5에서 HTML 표의 Per 값이 `0.0080`처럼 끝에 0이 붙어 나오던 문제(Java 5의 `Double.toString` 버그, JDK 4511638). Java 6 이상과 같은 `0.008`로 씁니다. 새 케이스 `incident-html`을 실제 Java 5에서 돌리다 발견했습니다.
+
+### 기본 동작을 바꾸지 않은 이유
+- 장애 분석은 `--incident`를 줄 때만 켭니다. 로그를 한 번 더 읽어 NASA 로그에서 실행 시간이 약 47% 늘고, 기본으로 켜면 모든 기존 콘솔, HTML, JSON 출력의 맨 앞이 바뀌기 때문입니다. 옵션을 주지 않으면 Referer 칸도 찾지 않으므로 기존 출력과 실행 시간은 v1.1.14와 같습니다.
+
+### Tested
+- 회귀 테스트 110개(JDK 8, JDK 17, 실제 Java 5). 새 케이스 15개: `incident-data`, `incident-days-data`, `incident-json-data`, `incident`, `incident-json`, `incident-html`, `incident-stdin`, `incident-day`, `incident-weekday`, `incident-filter`, `incident-trend`, `incident-none`, `incident-json-lines`, `incident-status`, `incident-bad-baseline`. 기존 케이스의 기대 출력은 바뀌지 않았습니다.
+- NASA-HTTP 로그(189만 줄, 힙 64MB): `--incident`의 가장 나쁜 구간이 1995-07-12 10:20~10:24(요청 441건 중 404 41건, 9.30%)이고, 몰린 경로는 `/icons/`의 4개(`DocsLeftArrowSmall.gif` 10건, `DocsUpArrowSmall.gif` 10건, `DocsRightArrowSmall.gif` 9건, `DocsToc.gif` 9건, 합계 38건), 첫 줄은 820671번째 줄입니다. 41건 중 38건은 한 클라이언트가 보냈습니다. 처리 시간은 `--incident` 없이 26.8초, `--incident`로 39.5초(두 번째 읽기 포함), 최대 RSS 264MB와 277MB입니다. 표준 입력으로 줘도 같은 구간과 줄 번호(`standard input:820671`)가 나옵니다. 재현 명령을 실행하면 `/icons/`의 404 38건이 나옵니다.
+- Elastic 예제 로그: 404 213건(66개 경로) 중 발표 자료 GIF의 32건 가운데 29건이 같은 Referer(`http://semicomplete.com/presentations/logstash-puppetconf-2012/`)라 고칠 페이지로, JAR 경로 61건은 Referer가 모두 비어 직접 요청으로 나옵니다.
+- 두 로그와 Elastic에서 파생한 로그 3개의 기존 표는 `--incident`를 줘도, 주지 않아도 v1.1.14와 같습니다.
+- Java 5 검증(`tests/java5/verify.sh`): 에뮬레이션한 amd64 컨테이너에서 `sed`, `grep`, `basename` 같은 셸 도구가 약 300번에 1번 세그폴트로 죽어(aloft를 실행하지 않아도 같음), 케이스가 110개가 되자 전체 실행이 거의 매번 실패했습니다. 이제 실패한 케이스만 따로 최대 3번 다시 돌립니다. 진짜 회귀는 매번 실패하므로 그대로 걸러집니다.
+
 ## v1.1.14 (2026-12-09)
 
 ### Changed (호환되지 않음)
