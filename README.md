@@ -1,6 +1,6 @@
 # aloft
 
-Access Log File Tester (v1.1.17)
+Access Log File Tester (v1.1.18)
 
 Apache HTTP Server, nginx, IIS, JEUS, AWS ALB 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
 
@@ -336,7 +336,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 ### 종료 코드
 
-요청을 찾지 못했거나 응답 코드가 없는 줄이 요청보다 많으면, 결과를 출력하고 결과 파일까지 쓴 뒤 `ERROR`와 함께 종료 코드 1로 끝납니다(`-s`도 서버를 띄우지 않음). 스크립트에서 쓸 때 잘못 읽은 결과를 정상으로 넘기지 않기 위해서입니다.
+요청을 찾지 못했거나 응답 코드 칸을 못 찾았거나 응답 코드가 없는 줄이 요청보다 많으면, 결과를 출력하고 결과 파일까지 쓴 뒤 `ERROR`와 함께 종료 코드 1로 끝납니다(`-s`도 서버를 띄우지 않음). 스크립트에서 쓸 때 잘못 읽은 결과를 정상으로 넘기지 않기 위해서입니다.
 
 | 코드 | 의미 |
 |---|---|
@@ -365,7 +365,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 ```json
 {
-  "aloft": "1.1.17",
+  "aloft": "1.1.18",
   "files": ["access.log"],
   "filter": {"ip": null, "uri": "/api/", "status": "5xx"},
   "maxKeysReached": 100000,
@@ -476,6 +476,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.18 | 2026-12-10 | 응답 코드 칸을 못 찾은 파일은 오류와 종료 코드 1, `--incident`에서 404가 없을 때의 깨진 링크 문구 |
 | v1.1.17 | 2026-12-09 | 인자 없이 시작했을 때의 파일 이름 질문: 따옴표 제거, 없는 파일은 다시 묻기, `h` 도움말, `q` 종료 |
 | v1.1.16 | 2026-12-09 | `--interactive`: `--incident` 결과를 구간, 경로, 예시 줄 순으로 번호로 탐색 |
 | v1.1.15 | 2026-12-09 | `--incident`: 이상 구간 탐지와 경로별 기여, 원본 줄 번호와 가린 예시 줄, 재현 명령, 관측 공백, 404 경로의 Referer, `--baseline` |

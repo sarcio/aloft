@@ -2,6 +2,15 @@
 
 각 버전의 실행 파일은 같은 이름의 태그와 [Releases](https://github.com/sarcio/aloft/releases)에 있습니다. 버전 번호는 버그 수정이면 끝자리, 기능이나 동작이 바뀌면 가운데 자리를 올립니다.
 
+## v1.1.18 (2026-12-10)
+
+### Fixed
+- `--incident`에서 404가 하나도 없을 때 깨진 링크 요약이 `0 404 responses on 0 paths; linked mostly from one page (pages to fix): 0, ...: 0`처럼 나오던 문제. 이제 `Broken links : no 404 response` 한 줄이고, 자세한 표 아래에도 `404 responses : 0`만 씁니다.
+- 응답 코드 칸을 못 찾은 파일(숫자 칸이 없는 텍스트, 바이너리)이 경고만 내고 종료 코드 0으로 끝나던 문제. 이제 `ERROR: no status code column found in ...`와 종료 코드 1입니다. v1.1.13의 "접근 로그가 아니면 종료 코드 1" 의도와 같습니다.
+
+### Tested
+- 회귀 테스트 123개. 새 케이스 3개: `incident-no404`, `incident-no404-data`, `no-status-column`. 기존 케이스의 기대 출력은 바뀌지 않았습니다.
+
 ## v1.1.17 (2026-12-09)
 
 ### Changed
