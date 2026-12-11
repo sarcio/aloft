@@ -1,6 +1,6 @@
 # aloft
 
-Access Log File Tester (v1.1.18)
+Access Log File Tester (v1.1.19)
 
 Apache HTTP Server, nginx, IIS, JEUS, AWS ALB 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
 
@@ -365,7 +365,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 ```json
 {
-  "aloft": "1.1.18",
+  "aloft": "1.1.19",
   "files": ["access.log"],
   "filter": {"ip": null, "uri": "/api/", "status": "5xx"},
   "maxKeysReached": 100000,
@@ -381,7 +381,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
       "peakPerMinute": {"count": 7, "at": "30/Nov/2026:10:00"}
     },
     "bytes": {"total": 3892, "average": 778, "min": 120, "max": 2048},
-    "duration": {"total": 31244300, "average": 4463471, "min": 500, "max": 30000000,
+    "duration": {"total": 31244300, "average": 4463471.429, "min": 500, "max": 30000000,
                  "p50": 15000, "p90": 30000000, "p95": 30000000, "p99": 30000000,
                  "percentileSample": {"size": 1000000, "of": 1891714}, "unit": "asLogged"},
     "comparison": {...},
@@ -476,6 +476,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.19 | 2026-12-11 | 로그의 하드 링크로 보고서를 써도 로그가 덮어써지지 않음, JSON URI 쿼리 중복, `--from`의 시간대 의존, 12자리 epoch 밀리초, 정수 응답시간 평균의 소수부 |
 | v1.1.18 | 2026-12-10 | 응답 코드 칸을 못 찾은 파일은 오류와 종료 코드 1, `--incident`에서 404가 없을 때의 깨진 링크 문구 |
 | v1.1.17 | 2026-12-09 | 인자 없이 시작했을 때의 파일 이름 질문: 따옴표 제거, 없는 파일은 다시 묻기, `h` 도움말, `q` 종료 |
 | v1.1.16 | 2026-12-09 | `--interactive`: `--incident` 결과를 구간, 경로, 예시 줄 순으로 번호로 탐색 |
