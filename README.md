@@ -1,6 +1,6 @@
 # aloft
 
-Access Log File Tester (v1.1.19)
+Access Log File Tester (v1.1.20)
 
 Apache HTTP Server, nginx, IIS, JEUS, AWS ALB 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
 
@@ -88,7 +88,7 @@ java -jar aloft.jar apache_access.log u_ex261130.log
 
 UTC 오프셋이 적힌 시각은 첫 요청(응답 코드가 유효하고 시각을 끝까지 읽은 첫 줄)의 오프셋으로 맞춥니다. `10:00:00 +0900`과 `01:00:00 +0000`은 같은 시각으로 집계되고, 추이, 시간대별 표, 피크, `--from`, `--to`, `--compare-at`이 모두 맞춘 시각을 씁니다. IIS W3C 로그는 UTC로 봅니다. 오프셋을 맞춘 요청이 있으면 기준 오프셋을 `NOTE`로 알리고, 오프셋이 모두 같은 로그의 결과는 달라지지 않습니다.
 
-결과를 HTML이나 JSON 파일로 저장할 수 있습니다. 출력 파일이 입력 로그와 같거나 `--html`과 `--json`이 같은 파일이면 로그를 덮어쓰지 않고 오류로 끝납니다.
+결과를 HTML이나 JSON 파일로 저장할 수 있습니다. 출력 파일이 입력 로그와 같거나 `--html`과 `--json`이 같은 파일이면 로그를 덮어쓰지 않고 오류로 끝납니다. 이미 있는 출력 파일은 같은 폴더의 임시 파일에 끝까지 쓴 뒤 교체하므로 쓰는 도중 실패해도 기존 파일이 남고, 로그의 다른 이름(하드 링크)으로 써도 로그는 그대로입니다. 쓸 수 없는 파일(읽기 전용)은 오류(종료 코드 1)로 거부합니다.
 
 ```sh
 java -jar aloft.jar -f access_log --html report.html --json report.json
@@ -365,7 +365,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 ```json
 {
-  "aloft": "1.1.19",
+  "aloft": "1.1.20",
   "files": ["access.log"],
   "filter": {"ip": null, "uri": "/api/", "status": "5xx"},
   "maxKeysReached": 100000,
@@ -476,6 +476,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.20 | 2026-12-14 | 읽기 전용 보고서 파일을 교체하지 않고 오류로 거부 |
 | v1.1.19 | 2026-12-11 | 로그의 하드 링크로 보고서를 써도 로그가 덮어써지지 않음, JSON URI 쿼리 중복, `--from`의 시간대 의존, 12자리 epoch 밀리초, 정수 응답시간 평균의 소수부 |
 | v1.1.18 | 2026-12-10 | 응답 코드 칸을 못 찾은 파일은 오류와 종료 코드 1, `--incident`에서 404가 없을 때의 깨진 링크 문구 |
 | v1.1.17 | 2026-12-09 | 인자 없이 시작했을 때의 파일 이름 질문: 따옴표 제거, 없는 파일은 다시 묻기, `h` 도움말, `q` 종료 |
