@@ -2,6 +2,18 @@
 
 각 버전의 실행 파일은 같은 이름의 태그와 [Releases](https://github.com/sarcio/aloft/releases)에 있습니다. 버전 번호는 버그 수정이면 끝자리, 기능이나 동작이 바뀌면 가운데 자리를 올립니다.
 
+## v1.1.22 (2026-12-16)
+
+### Fixed
+- 표준 출력을 파일로 돌린 상태(`> out.txt`)에서 `--html /dev/stdout`이나 `--json /dev/stdout`이 `ERROR: cannot write /dev/stdout`와 종료 코드 1로 끝나던 문제(v1.1.19부터). 옆에 임시 파일을 만들 수 없는 대상은 예전처럼 바로 씁니다. 파이프(`| jq`)로 받는 경우는 문제가 없었습니다.
+
+### Changed
+- 내부 정리(결과와 종료 코드는 그대로): 한 줄을 요청으로 읽는 판정을 `--incident`의 두 번 읽기가 함께 쓰는 함수로 모았고, 숫자 표기(`NumUtil`), 분 단위 시각 변환(`Time`), 오류 종료와 종료 코드(`Fail`), 키 입력(`Prompt`)을 각각 한 곳으로 모았습니다.
+
+### Tested
+- 회귀 테스트 133개. 새 케이스 1개: `stdout-redirected`. 기존 케이스의 기대 출력은 바뀌지 않았습니다.
+- 정리 전 jar(v1.1.21)와 출력 비교: NASA 190만 줄과 Elastic 등 16가지 실행(기본, `--incident`, `--security`, `--compare-at`, `--compare-files`, 필터, 오류 입력)의 표준 출력, 표준 오류, 종료 코드가 모두 같습니다.
+
 ## v1.1.21 (2026-12-15)
 
 ### Changed
