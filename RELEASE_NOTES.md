@@ -2,6 +2,21 @@
 
 각 버전의 실행 파일은 같은 이름의 태그와 [Releases](https://github.com/sarcio/aloft/releases)에 있습니다. 버전 번호는 버그 수정이면 끝자리, 기능이나 동작이 바뀌면 가운데 자리를 올립니다.
 
+## v1.1.23 (2026-12-23)
+
+Elasticsearch와 Kibana의 분석 기능 세 가지를 aloft에 맞게 가져왔습니다.
+
+### Added
+- `--incident`의 구간마다 실패가 경로 밖의 칸에서 한 값에 몰렸는지 찾습니다(Kibana의 log rate analysis). 클라이언트 대역(IPv4 /24, IPv6 /48, 호스트 이름의 도메인), User-Agent, 메서드, 응답 코드, 파일(여러 파일일 때) 중 실패의 절반을 넘고 기준 구간 요청에서의 비율보다 2배 이상인 값을 `Other columns`에, 가장 큰 경로와 그 값이 함께 실패의 절반을 넘으면 `Together`에 보여 줍니다. 응답 코드는 기준 구간의 실패 안에서의 비율과 비교합니다. 구간 상세에는 칸 표가, JSON의 구간에는 `columns`와 `together`가 들어갑니다.
+- `--incident`가 실패 비율이 어느 시각부터 올라가거나 내려가 그대로인 변화 시점(Level changes)을 찾습니다(ES의 `change_point` 집계). 404, 429, 5xx, 느린 응답마다 앞뒤 비율이 2배 이상 다르고 양쪽이 60분 이상 이어지는 시점을 찾아, 5분 구간으로는 두드러지지 않는 "배포 뒤 계속 나빠진" 경우를 알려 줍니다. 요약에는 가장 큰 변화와 그 앞뒤를 보는 명령(5xx는 `--compare-at`, 나머지는 `--trend`)이, Incident Analysis에는 변화 시점 표가, JSON에는 `incident.levelChanges`가 들어갑니다.
+- `--fail-if 조건`: `5xx% > 1`, `p95 > 500ms`, `404 >= 100`, `requests < 10`, `changes > 0`처럼 결과에 대한 조건을 주면(여러 번 가능) 결과 끝의 Checks에 조건마다 참과 거짓, 값을 적고, 하나라도 참이면 결과와 보고서 파일을 다 쓴 뒤 `FAIL-IF`와 종료 코드 3으로 끝납니다(ES의 Watcher, Alerting 규칙). 지표는 `requests`, 응답 코드(`404`)나 분류(`5xx`)의 건수와 그 비율(`%`), `p50`, `p90`, `p95`, `p99`, `avg`, `max`(응답시간, `ms`나 `s`를 붙이면 로그 단위로 바꿈), `incidents`(두드러진 구간 수), `changes`(변화 시점 수)입니다. 확인할 수 없는 조건은 종료 코드 1이고, `--server`, `--interactive`와는 함께 쓸 수 없습니다. JSON에는 `summary.checks`가 들어갑니다.
+
+### Changed
+- `--incident`의 요약과 구간 상세에 위 줄이 더해지고, 판정 기준 설명에 두 줄이 더해졌습니다. 기존 줄은 그대로입니다. 두 번째 읽기에서 칸 값을 더 세므로 NASA 로그(189만 줄, 힙 64MB)에서 실행 시간이 7% 정도 늘었습니다.
+
+### Tested
+- 회귀 테스트 144개(JDK 8, JDK 17, 실제 Java 5), NASA-HTTP 로그와 Elastic 예제 로그 출력 대조(새 옵션 없이는 v1.1.22와 같음)
+
 ## v1.1.22 (2026-12-16)
 
 ### Fixed
