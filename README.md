@@ -1,6 +1,6 @@
 # aloft
 
-Access Log File Tester (v1.1.24)
+Access Log File Tester (v1.1.25)
 
 Apache HTTP Server, nginx, IIS, JEUS, AWS ALB 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
 
@@ -89,6 +89,8 @@ java -jar aloft.jar apache_access.log u_ex261130.log
 ```
 
 UTC 오프셋이 적힌 시각은 첫 요청(응답 코드가 유효하고 시각을 끝까지 읽은 첫 줄)의 오프셋으로 맞춥니다. `10:00:00 +0900`과 `01:00:00 +0000`은 같은 시각으로 집계되고, 추이, 시간대별 표, 피크, `--from`, `--to`, `--compare-at`이 모두 맞춘 시각을 씁니다. IIS W3C 로그는 UTC로 봅니다. 오프셋을 맞춘 요청이 있으면 기준 오프셋을 `NOTE`로 알리고, 오프셋이 모두 같은 로그의 결과는 달라지지 않습니다.
+
+달력에 없는 시각(2월 30일, 평년 2월 29일, 4월 31일, 13월, 24시, 60분이나 60초)은 가까운 시각으로 바꾸지 않고 시각이 없는 요청으로 읽습니다. 요청 수와 상태별 건수에는 들어가지만 시작과 끝 시각, 시간대별 표, 피크, 추이, `--incident`의 구간에는 들어가지 않고, `--compare-at`에서는 시각을 읽지 못한 요청으로 빠지며, `--from`이나 `--to`를 주면 범위 밖으로 봅니다. 그런 요청의 수와 첫 요청의 파일과 줄 번호를 `WARNING`으로 알립니다.
 
 결과를 HTML이나 JSON 파일로 저장할 수 있습니다. 출력 파일이 입력 로그와 같거나 `--html`과 `--json`이 같은 파일이면 로그를 덮어쓰지 않고 오류로 끝납니다. 이미 있는 출력 파일은 같은 폴더의 임시 파일에 끝까지 쓴 뒤 교체하므로 쓰는 도중 실패해도 기존 파일이 남고, 로그의 다른 이름(하드 링크)으로 써도 로그는 그대로입니다. 쓸 수 없는 파일(읽기 전용)은 오류(종료 코드 1)로 거부합니다. 폴더에 파일을 만들 권한이 없어 임시 파일을 만들 수 없으면, 파일 자체는 쓸 수 있어도 그 자리에 덮어쓰지 않고 오류(종료 코드 1)로 거부합니다. 그 파일이 로그의 하드 링크일 수 있기 때문입니다. `/dev/stdout`처럼 `/dev/`, `/proc/` 아래의 대상만 바로 씁니다.
 
@@ -187,7 +189,7 @@ java -jar aloft.jar -f access_log --uri /api/ --status 5xx --trend 5
 
 - 요청 수와 HTTP 상태별 건수
 - 요청이 많은 출처 IP 3개. 유형마다 출처를 10000개까지 기억하고, 넘으면 요청이 가장 적은 출처부터 버립니다(`--maxkeys`와는 따로입니다). 늦게 나와 요청이 많아진 출처도 잡히지만, 버린 출처가 있으면 순위에서 빠지거나 건수가 적게 나올 수 있으므로 `sources` 줄과 JSON의 `topSourcesApproximate`로 알립니다. 유형별 요청 수와 상태별 건수는 언제나 정확합니다.
-- 2xx 응답 중 평소 첫 화면(`/`의 200 응답에서 가장 흔한 크기)과 크기가 같은 건수. 모두 같으면 첫 화면이 나간 것으로 보인다고 안내합니다.
+- 2xx 응답 중 평소 첫 화면(`/`의 200 응답에서 가장 흔한 크기)과 크기가 같은 건수. 모두 같으면 첫 화면이 나간 것으로 보인다고 안내합니다. 2xx 응답 크기는 유형마다 10000가지까지 기억하고, 넘으면(요청마다 크기가 다른 응답) 가장 드문 크기부터 버립니다. 이때는 같은 크기 건수를 `at least`로 적고(실제보다 적을 수는 있어도 많지는 않습니다) `2xx sizes` 줄과 JSON의 `sizesApproximate`로 알립니다. 평소 첫 화면 크기를 정하는 `/`의 200 응답 크기도 10000가지까지 기억하고, 넘으면 가장 드문 크기부터 버려 늦게 나온 흔한 크기도 셉니다. 버린 크기가 있으면 `front page size` 줄과 JSON의 `frontPageSize`로 알리고, 가장 흔한 크기가 버린 크기를 고려해도 확실할 때만 비교합니다. 확실하지 않으면 크기를 비교하지 않고 확인할 사항만 안내합니다.
 - 확인할 사항. 2xx 응답이 있으면 실제 응답 내용을, 3xx 응답이 있으면 리다이렉트 대상(예: HTTPS 사이트)의 응답을 확인하도록 안내합니다.
 
 경로의 대소문자와 `%2e` 같은 URL 인코딩은 구분하지 않습니다.
@@ -248,7 +250,7 @@ java -jar aloft.jar -f access_log --interactive
 - 볼 줄: 몰린 경로마다 실패한 요청 두 줄을 파일 이름과 줄 번호(`파일:줄`, 표준 입력은 `standard input:줄`)로 보여 줍니다. 예시 줄은 클라이언트 주소(IPv4 끝자리, IPv6는 앞 두 묶음만, 호스트 이름은 첫 부분), 다른 IPv4 주소의 끝자리, common 로그의 사용자 이름, 쿼리 문자열의 값을 가립니다.
 - 재현 명령은 그 구간과 응답 코드, 경로로 좁힌 aloft 명령입니다(`--trend 1`로 분 단위 추이). `--ip` 필터를 줬으면 그대로 붙습니다. `--uri`, `--from`, `--to`를 줬으면 처음 분석보다 넓어지지 않게 합니다. 시간은 구간과 한도가 겹치는 범위를 초까지 쓰고, `--uri`는 쿼리가 붙었거나 `*` 포함 조건이면 그대로, 경로가 더 좁은 접두어면 경로를 씁니다. `-e`로 준 문자셋도 붙습니다. 경로별 재현 명령과 변화 시점의 앞뒤 명령도 같습니다.
 - 관측 공백: 요청이 하나도 없는 구간이 두 개 이상 이어지고, 직전 60분의 요청 수로 보면 그동안 10건 이상 있었어야 하는 시간입니다. 로그 수집이 멈췄거나 서버가 응답하지 못한 시간일 수 있습니다. 긴 순서로 5개까지 보여 줍니다.
-- 깨진 링크: 404 경로(쿼리 문자열 제외)마다 Referer를 셉니다. 한 페이지가 절반 넘게(2건 이상) 보냈으면 `page to fix`(그 페이지의 링크를 고칠 후보), Referer가 빈 요청이 절반을 넘으면 `direct`(외부 링크, 북마크, 직접 입력, 도구)입니다. 건수가 많은 경로 10개와 처음 나온 줄을 보여 줍니다. Referer 칸은 combined 형식(User-Agent 바로 앞의 따옴표 칸), IIS의 `cs(Referer)`, JSON lines의 `http_referer`, `referer`, `referrer` 키에서 읽습니다. AWS ALB 로그와 common 로그에는 Referer가 없습니다.
+- 깨진 링크: 404 경로(쿼리 문자열 제외)마다 Referer를 셉니다. 한 페이지가 절반 넘게(2건 이상) 보냈으면 `page to fix`(그 페이지의 링크를 고칠 후보), Referer가 빈 요청이 절반을 넘으면 `direct`(외부 링크, 북마크, 직접 입력, 도구)입니다. 건수가 많은 경로 10개와 처음 나온 줄을 보여 줍니다. Referer 칸은 combined 형식(User-Agent 바로 앞의 따옴표 칸), IIS의 `cs(Referer)`, JSON lines의 `http_referer`, `referer`, `referrer` 키에서 읽습니다. AWS ALB 로그와 common 로그에는 Referer가 없습니다. Referer는 경로마다 20개까지 기억하고, 넘으면 건수가 가장 적은 것을 새 Referer로 바꾸며 새 Referer는 그 건수부터 셉니다. 그래서 늦게 나와도 절반 넘게 보낸 페이지는 입력 순서와 관계없이 남습니다. 이때 표의 Top Referer 건수는 그 페이지가 적어도 보낸 건수이고, `NOTE` 줄과 JSON의 `referersApproximate`, `topRefererCountMax`(많아야 보낸 건수), `refererLimit`으로 알립니다. 적어도 보낸 건수로 절반이 넘어야 `page to fix`이고, 많아야 보낸 건수로만 절반이 넘으면 `uncertain`(`Possibly a page to fix` 줄)입니다.
 - 로그를 두 번 읽습니다. 처음 읽을 때 구간마다 건수와 응답시간 분포를, 404 경로마다 Referer를 세고, 두 번째에는 보여 줄 구간과 그 기준 구간의 요청만 경로별로 셉니다. 예시 줄은 경로마다 3줄까지만 보관하므로 메모리는 로그 크기에 비례하지 않습니다. 표준 입력은 처음 읽을 때 임시 파일(gzip)에 복사해 두었다가 두 번째에 읽고, 끝나면 지웁니다.
 - `--ip`, `--uri`, `--from`, `--to`와 함께 쓰면 조건을 통과한 요청만 봅니다. `--status`와는 함께 쓸 수 없습니다(골라낸 요청의 응답 코드가 모두 같아짐).
 
@@ -401,7 +403,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 ```json
 {
-  "aloft": "1.1.24",
+  "aloft": "1.1.25",
   "files": ["access.log"],
   "filter": {"ip": null, "uri": "/api/", "status": "5xx"},
   "maxKeysReached": 100000,
@@ -448,7 +450,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | `bytes` | `total`, `average`, `min`, `max` |
 | `duration` | `total`, `average`, `min`, `max`, `p50`, `p90`, `p95`, `p99`, `percentileSample`의 `size`와 `of`, `unit` |
 | `comparison` | `at`(`--compare-at`) 또는 `beforeFile`과 `afterFiles`(`--compare-files`), `requestsWithoutTime`, `beforeRequests`, `before5xx`, `before5xxPercent`, `afterRequests`, `after5xx`, `after5xxPercent`, `change5xxPoints`, `changeRange95`의 `low`와 `high`, `byRatePoints`, `byMixPoints`, `review` |
-| `security` | 유형마다 객체 하나: `finding`(유형 이름), `requests`, `statuses`(응답 코드별 건수), `topSources`(`ip`, `count`), `topSourcesApproximate`와 `sourceLimit`(출처를 버렸을 때만), `frontPageSize2xx`(`bytes`, `count`), `review` |
+| `security` | 유형마다 객체 하나: `finding`(유형 이름), `requests`, `statuses`(응답 코드별 건수), `topSources`(`ip`, `count`), `topSourcesApproximate`와 `sourceLimit`(출처를 버렸을 때만), `frontPageSize`(`/`의 200 응답 크기를 버렸을 때만: `certain`, 확실하면 `bytes`와 `countAtLeast`, `responses`, `sizeLimit`), `frontPageSize2xx`(`bytes`, `count`, 크기를 버렸으면 `countIsMinimum`), `sizesApproximate`와 `sizeLimit`(크기를 버렸을 때만), `review` |
 | `checks` | 조건마다 객체 하나: `condition`(준 그대로), `met`(`true`, `false`, 확인할 수 없으면 `null`), `value`(숫자, 단위 없이, 비율은 소수 둘째 자리까지 반올림) 또는 `reason`(확인할 수 없는 이유), 비율 조건(`5xx%`)에는 `matchedRequests`(해당 요청 수)와 `totalRequests`(필터를 통과한 전체 요청 수) |
 
 | 표 `id` | 열 |
@@ -468,7 +470,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | `windows` | 구간마다 객체 하나(초과 실패 건수 순, 5개까지): `kind`(`404`, `429`, `5xx`, `slow`), `start`, `end`, `startedAt`, `requests`, `failures`, `percent`, `baseline`(`type`: `previous`, `day`, `weekday`, `whole`, `from`과 `to`(`previous`일 때), `requests`, `failures`, `percent`), `expected`, `excess`, `concentratedOn`(`path`, `paths`, `failures` 또는 `null`), `clients`(`distinct`, `moreThan`, `top`), `rarePaths`(`paths`, `failures`), `paths`(`path`, `failures`, `requests`, `baselinePercent`, `excess`, `byRate`, `byMix`), `columns`(`column`, `value`, `failures`, `failureShare`, `baselineShare`, `baselineOf`: `requests`나 `failures`, `percent`, `baselinePercent`), `together`(`path`, `column`, `value`, `failures` 또는 `null`), `lines`(`file`, `line`, `text`: 가린 줄), `command` |
 | `levelChanges` | 변화 시점마다 객체 하나(시각 순, 10개까지): `kind`, `at`, `before`(`from`, `requests`, `failures`, `percent`), `after`(`to`, `toEndOfLog`, `requests`, `failures`, `percent`), `command` |
 | `gapCount`, `gaps` | 관측 공백 수와 긴 순서 5개: `start`, `end`, `minutes`, `expectedRequests` |
-| `brokenLinks` | `refererColumn`, `paths`, `responses`, `rows`(`path`, `count`, `noReferer`, `topReferer`, `topRefererCount`, `source`: `fix`, `direct`, `mixed`, `unknown`, `firstFile`, `firstLine`) |
+| `brokenLinks` | `refererColumn`, `paths`, `responses`, `rows`(`path`, `count`, `noReferer`, `topReferer`, `topRefererCount`, `source`: `fix`, `direct`, `mixed`, `uncertain`, `unknown`, `firstFile`, `firstLine`, Referer를 바꿨을 때만 `referersApproximate`, `topRefererCountMax`, `refererLimit`) |
 
 #### v1.1.13 이전과 다른 점
 
@@ -518,6 +520,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.25 | 2026-12-24 | `--security`: 2xx 응답 크기마다 다른 로그에서 메모리가 부족하던 문제. 달력에 없는 날짜(2월 30일 등)를 정상 시각으로 써 시간 범위, 비교, 추이에 넣던 문제. 첫 화면 크기와 깨진 링크의 Referer가 후보 상한 뒤에 나온 최다값을 놓치던 문제 |
 | v1.1.24 | 2026-12-24 | `--fail-if`: `1.001s`처럼 초로 쓴 한도가 밀리초로 쓴 같은 한도와 다르게 판정되던 문제, 비율 조건에 해당 요청 수와 전체 요청 수 표시. JSON lines 객체 뒤의 쓰레기를 깨진 줄로 처리, 뺀 줄 수를 JSON(`skippedLines`)과 HTML에 표시. `--incident` 재현 명령이 처음의 `--uri`, `--from`, `--to`보다 넓어지던 문제와 `-e`가 빠지던 문제. 구간 비교의 95% 범위를 Newcombe 방식으로 바꿔, 요청이 적거나 비율이 0%, 100%일 때 폭이 0이던 문제. 쓰기 권한이 없는 폴더에서 보고서 파일을 그 자리에 덮어써, 로그의 하드 링크이면 로그가 바뀌던 문제. 구간 비교의 URI 묶음이 `--maxkeys`를 지키지 않아 고유 경로가 많은 로그에서 메모리가 부족하던 문제. IIS에서 어느 머리말과도 칸 수가 맞지 않는 줄을 요청으로 세던 문제. `--security`의 상위 출처에서 늦게 나온 출처가 빠지던 문제 |
 | v1.1.23 | 2026-12-23 | `--incident`: 실패가 몰린 다른 칸의 값(클라이언트 대역, User-Agent 등)과 변화 시점, `--fail-if`: 조건이 참이면 종료 코드 3 |
 | v1.1.22 | 2026-12-16 | 표준 출력을 파일로 돌렸을 때 `--html /dev/stdout`, `--json /dev/stdout`이 실패하던 문제 |
