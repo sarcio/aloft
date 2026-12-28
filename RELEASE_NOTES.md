@@ -2,6 +2,11 @@
 
 각 버전의 실행 파일은 같은 이름의 태그와 [Releases](https://github.com/sarcio/aloft/releases)에 있습니다. 버전 번호는 버그 수정이면 끝자리, 기능이나 동작이 바뀌면 가운데 자리를 올립니다.
 
+## v1.1.28 (2026-12-28)
+
+### Fixed
+- `--incident`의 `Clients`가 주소 조각이 하나도 없는 주소 목록을 실제 클라이언트로 세던 문제. v1.1.27에서 빈 값, `-`, 공백뿐인 주소는 주소 없는 실패로 따로 세게 했지만, `,`, `" , "`, `-, -`처럼 쉼표로 나눈 조각이 모두 빈 값이나 `-`인 목록은 그대로 한 클라이언트가 되어, 실패 500건이 모두 그렇다면 `all 500 from 1 client: probably one user or tool, not the service`(JSON `distinct` 1, `top` 500, `noAddress` 0)로 안내했습니다. 같은 주소 50건과 `" , "` 450건이 섞이면 가상의 클라이언트가 450건을 보낸 것으로 보였습니다. 이제 이런 목록도 주소 없는 실패로 세어 `no client address in the 500 failures, so the clients are not known`(`distinct` 0, `noAddress` 500), 혼합은 `1 client sent 50 of the 500 (450 without a client address)`로 보입니다. 한 조각이라도 주소가 있는 목록(`" , 10.0.0.1"`)은 전처럼 그 목록 문자열을 클라이언트로 셉니다.
+
 ## v1.1.27 (2026-12-28)
 
 ### Fixed
