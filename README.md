@@ -1,6 +1,6 @@
 # aloft
 
-Access Log File Tester (v1.1.31)
+Access Log File Tester (v1.1.32)
 
 Apache HTTP Server, nginx, IIS, JEUS, AWS ALB 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
 
@@ -24,6 +24,7 @@ Apache HTTP Server, nginx, IIS, JEUS, AWS ALB 등의 접근 로그를 읽어 요
 - 초당/분당 최대 요청 수(피크)와 1시간 단위 요청 수를 보여 줍니다.
 - 응답 바이트 통계와 응답시간 통계, 백분위수(p50/p90/p95/p99), 느린 URI 순위를 제공합니다.
 - `--trend`로 시간 구간별 요청 수, 4xx, 5xx, 5xx 비율, 응답시간 p95 추이를 봅니다.
+- `--slo 500ms`로 응답시간이 한도 안에 든 요청의 비율을 전체, URI별, 추이 구간별로 보고, 한도를 넘은 요청이 한 URI나 한 시기에 몰렸는지, 타임아웃처럼 같은 값에 몰렸는지, 부하를 따라가는지를 Findings로 알려 주며, `--latency`로 응답시간의 구간별 분포와 가장 느린 개별 요청(원본 파일과 줄 번호)을 봅니다.
 - `--compare-at`이나 `--compare-files`로 배포 전후 같은 두 구간의 5xx 비율을 비교하고, 변화를 URI 자체의 오류율 변화와 요청 구성 변화로 나눠 봅니다.
 - `--ip`, `--uri`, `--status`로 특정 클라이언트, 경로, 응답 코드의 요청만 골라 다시 집계합니다.
 - `--security`로 .env 파일, .git 디렉터리, 자격 증명 파일, 경로 탐색 같은 스캔 요청을 찾아 상태별 건수, 출처 IP, 확인할 사항을 알려 줍니다.
@@ -254,6 +255,59 @@ java -jar aloft.jar -f access_log --interactive
 - 로그를 두 번 읽습니다. 처음 읽을 때 구간마다 건수와 응답시간 분포를, 404 경로마다 Referer를 세고, 두 번째에는 보여 줄 구간과 그 기준 구간의 요청만 경로별로 셉니다. 예시 줄은 경로마다 3줄까지만 보관하므로 메모리는 로그 크기에 비례하지 않습니다. 표준 입력은 처음 읽을 때 임시 파일(gzip)에 복사해 두었다가 두 번째에 읽고, 끝나면 지웁니다.
 - `--ip`, `--uri`, `--from`, `--to`와 함께 쓰면 조건을 통과한 요청만 봅니다. `--status`와는 함께 쓸 수 없습니다(골라낸 요청의 응답 코드가 모두 같아짐).
 
+### 응답시간 한도와 분포
+
+`--slo`는 응답시간이 한도 이하인 요청의 비율을 보여 주고, `--latency`는 응답시간이 어느 구간에 몰려 있는지와 가장 느린 요청을 보여 줍니다. 둘 다 백분위수의 표본이 아니라 읽은 응답시간 전부를 셉니다.
+
+```sh
+java -jar aloft.jar -f access_log --slo 500ms --trend 5 --fail-if "slo% < 99"
+java -jar aloft.jar -f access_log --slo 500ms:99
+java -jar aloft.jar -f access_log --latency --maxrows 10
+```
+
+```text
+  <> Response Times within the Limit (--slo 500ms)
+  - Limit            : 500 ms
+  - Within the limit : 66.67% (8/12)
+  - Over the limit   : 4
+
+  <> Requests over the Limit by URI
+| Value                                              |        Count |         Over |     Within % |
+| /static/a.css                                      |            4 |            2 |        50.00 |
+
+  <> Response Time Distribution
+| Range                                              |        Count |            % | Cumulative % |
+| 200 ~ 500                                          |            2 |        16.67 |        66.67 |
+| 500 ~ 1000                                         |            2 |        16.67 |        83.33 |
+
+  <> Slowest Requests
+| URI             |     Duration |       Status |       Method |       Client |                Time |       Source |
+| /static/a.css   |        12000 |          504 |          GET |   192.0.2.11 | 2026-12-29 12:01:11 |  access_log:11 |
+```
+
+- `--slo`의 한도는 `500ms`, `0.5s`, 또는 단위 없는 숫자입니다. 뒤에 `:99`처럼 목표 비율(0 초과 100 이하, 퍼센트)을 붙일 수 있습니다. `--slo`를 여러 번 주면 마지막 것만 쓰고, 앞 인자의 목표 비율은 남지 않습니다. `ms`와 `s`는 단위를 아는 로그(`ms` 접미사, IIS의 `time-taken`, JSON의 `_ms` 키, ALB의 초)에서 로그의 단위로 바꿉니다. Apache `%D`처럼 적힌 그대로인 로그는 단위 없이 그 로그의 숫자로 줍니다(`--slo 500000`). 단위를 모르는 로그에 `ms`나 `s`를 주면 바꿀 수 없다고 알립니다.
+- 한도와 같은 응답시간은 한도 안입니다(500은 안, 500.001은 밖). 한도와 응답시간이 같은 부동소수점 값이 되는 긴 소수(`500.00000000000001`과 `500`)는 로그와 인자에 적힌 십진수로 비교하고, 분포의 구간 경계도 같습니다.
+- Duration 아래에 한도 안의 비율과 건수, 한도를 넘은 요청이 많은 URI 순위(쿼리 문자열을 뺀 URI, `--maxrows`까지)가 나옵니다. `--trend`와 함께 주면 추이 표에 구간별 `Within SLO %` 칸이 붙습니다.
+- `--fail-if "slo% < 99"`로 한도 안의 비율을 조건으로 쓸 수 있습니다. 다른 비율 조건처럼 반올림 전의 비율로 판정하고 `--slo`가 있어야 합니다.
+- `--slo` 결과 끝의 Findings는 한도를 넘은 응답시간의 공통점을 숫자와 함께 짚고, 확인할 곳을 알려 줍니다. 접근 로그로는 원인을 알 수 없으므로 관찰한 사실과 볼 곳만 적습니다. 한도 초과가 20건 미만이면 집중 여부를, 응답시간이 100건 미만이면 전체 모양을 판단하지 않고, 해당하는 것이 없으면 `Nothing stands out`이라고 적습니다.
+
+| Findings 줄 | 나오는 조건 | 볼 곳 |
+|---|---|---|
+| `Error budget` | `--slo 500ms:99`처럼 한도 뒤에 목표 비율을 줬을 때. 목표가 허용하는 초과 건수(전체 x (100 - 목표) / 100, 내림)와 실제 초과 건수, 그 배수나 사용률 | 목표를 지켰는지 |
+| `Concentrated` | 초과의 절반 이상이 한 URI | 그 URI부터 |
+| `Spread` | 초과의 절반을 가진 URI가 없고, URI가 없는 요청의 초과를 가장 많은 URI에 모두 더해도 절반이 안 됨 | 한 URI가 아니라 URI들이 함께 쓰는 것 |
+| `URI unknown` | URI가 없는 요청의 초과가 많아 집중인지 분산인지 말할 수 없음. 미확인 건수와 확인 건수를 적음 | 로그에 URI가 왜 없는지 |
+| `Slow as a whole` | 한도를 넘은 응답시간이 전체의 절반보다 많음(표본이 아니라 전부를 센 건수) | 용량이나 모든 요청이 거치는 것 |
+| `Slow tail` | 위에 해당하지 않고 p99가 p50의 10배 이상. 백분위수가 표본 추정이면 표본 크기를 함께 적음 | 일부 요청이 기다리는 것(잠금, 타임아웃, 다른 서버 호출) |
+| `Same longest time` | 초과가 20건 이상이고, 가장 느린 100건 가운데 한도를 넘은 요청의 절반 이상이 최댓값의 2% 안에 몰림. 그중 5xx나 499의 건수도 적음 | 실패가 있으면 타임아웃 설정과 그 뒤의 서버, 없으면 고정 대기 |
+| `One period` | 초과의 절반 이상이 한 15분 구간. 그 구간을 다시 보는 `--from`, `--to`, `--incident` 인자를 함께 적음 | 그 시각의 배포나 배치 작업 |
+| `Slower under load` | 요청(응답시간이 없는 요청도 포함)이 가장 많은 5분 구간 상위 10%의 한도 안 비율이 나머지보다 5포인트 이상 낮음. 차이는 나누지 않고 정확히 비교하고, 한쪽에 응답시간이 없으면 판단하지 않음 | 용량, 또는 늘어난 요청 자체가 느린 요청인지 |
+| `Not from load` | 위 두 무리의 차이가 1포인트 미만 | 요청 수와 무관한 원인 |
+
+- `--latency`의 구간은 1, 2, 5에 10의 거듭제곱을 곱한 값(…, 100, 200, 500, 1000, …)으로 나누고 로그의 단위 그대로입니다. 구간은 아래 값 초과, 위 값 이하라서 정확히 500은 `200 ~ 500`에 들어갑니다. 응답시간 0은 `0` 행에 따로 세고, 값이 있는 첫 구간부터 마지막 구간까지 빈 구간도 보여 줍니다.
+- 가장 느린 요청은 `--maxrows`건(최대 100건)이고, 쿼리 문자열을 포함한 URI, 응답시간, 응답 코드, 메서드, 클라이언트, 시각, 원본 파일과 줄 번호가 나옵니다. 응답시간이 같으면 먼저 읽은 요청이 앞입니다. 같은 부동소수점 값이 되는 긴 소수(`500.00000000000001`과 `500`)는 로그의 십진수로 순서를 정하고, 응답시간도 로그의 자릿수 그대로 적습니다.
+- 필터(`--ip`, `--uri`, `--status`, `--from`, `--to`)를 주면 통과한 요청만 셉니다. 응답시간이 없는 로그에서는 보여 줄 것이 없다고 알리고, JSON의 `slo`에는 준 한도(`given`)와 이유(`reason`)를 남깁니다.
+
 ### 조건으로 실패 처리 (cron, CI)
 
 `--fail-if`는 결과에 대한 조건이 참이면 결과와 보고서 파일을 다 쓴 뒤 `FAIL-IF`와 함께 종료 코드 3으로 끝냅니다. 여러 번 줄 수 있고, 하나라도 참이면 3입니다. 결과 끝의 Checks에 조건마다 참과 거짓, 실제 값이 나옵니다. 응답시간 값은 요약처럼 소수 셋째 자리로 반올림하지 않고 비교한 값 그대로(100.0004 ms, 0.0004 ms) 적습니다.
@@ -273,9 +327,10 @@ java -jar aloft.jar -f access_log --from "2026-12-23 09:00" --fail-if "changes >
 ```
 
 - 형식은 `지표 비교 숫자`이고 비교는 `>`, `>=`, `<`, `<=`, `==`, `!=`입니다. 공백은 있어도 없어도 됩니다.
-- 지표: `requests`(요청 수), `404`나 `5xx` 같은 응답 코드나 분류의 건수, 그 뒤에 `%`를 붙인 요청 중 비율(`5xx%`), 응답시간 `p50`, `p90`, `p95`, `p99`, `avg`, `max`, `--incident`의 두드러진 구간 수 `incidents`와 변화 시점 수 `changes`(이 둘은 `--incident`를 켭니다).
+- 건수 조건(`requests`, `404`, `5xx`, `incidents`, `changes`)은 건수와 한도를 십진수로 비교합니다. 2건은 `1.99999999999999999`보다 크고 `2.00000000000000001`과 같지 않습니다.
+- 지표: `requests`(요청 수), `404`나 `5xx` 같은 응답 코드나 분류의 건수, 그 뒤에 `%`를 붙인 요청 중 비율(`5xx%`), 응답시간 `p50`, `p90`, `p95`, `p99`, `avg`, `max`, `--slo` 한도 안에 든 응답시간의 비율 `slo%`, `--incident`의 두드러진 구간 수 `incidents`와 변화 시점 수 `changes`(이 둘은 `--incident`를 켭니다).
 - 비율 조건은 반올림하기 전의 비율로 판정하고, 값 옆에 해당 요청 수와 전체 요청 수(`60/1080`)를 함께 적습니다. 3건 중 1건은 `33.33%`로 보이지만 `5xx% > 33.33`은 참입니다. 나누지 않고 해당 요청 수에 100을 곱한 값을 한도와 전체 요청 수의 곱과 십진수로 비교하므로, `11.11111111111111`처럼 긴 소수 한도도 그대로 판정합니다(9건 중 1건은 이 한도보다 큽니다).
-- 응답시간에 `ms`나 `s`를 붙이면 로그의 단위로 바꿔 비교합니다. 십진수로 바꾸므로 `1.001s`와 `1001ms`는 언제나 같은 판정입니다. 단위를 아는 로그(`ms` 접미사, IIS의 `time-taken`, JSON의 `_ms` 키, ALB의 초)에서만 되고, Apache `%D`처럼 적힌 그대로인 로그는 단위 없이 그 로그의 숫자로 줍니다.
+- 응답시간에 `ms`나 `s`를 붙이면 로그의 단위로 바꿔 비교합니다. 십진수로 바꾸므로 `1.001s`와 `1001ms`는 언제나 같은 판정입니다. 단위를 아는 로그(`ms` 접미사, IIS의 `time-taken`, JSON의 `_ms` 키, ALB의 초)에서만 되고, Apache `%D`처럼 적힌 그대로인 로그는 단위 없이 그 로그의 숫자로 줍니다. 단위는 집계한 응답시간으로만 정하므로, 필터로 빠진 파일의 IIS 머리말이나 `ms` 접미사는 남은 요청의 단위를 바꾸지 않습니다.
 - `avg` 조건은 로그에 적힌 응답시간을 십진수 그대로 더한 합계를 한도와 건수의 곱과 비교합니다. 요청 순서가 달라도 판정이 같고, 0.1, 0.2, 0.3ms의 평균은 정확히 0.2ms라서 `avg > 0.2ms`는 거짓, `avg == 0.2ms`는 참입니다. 값은 십진수로 나눈 평균(유효 숫자 16자리까지)이고, JSON의 `checks`에는 `sum`과 `count`가 함께 나옵니다.
 - 필터(`--ip`, `--uri`, `--status`, `--from`, `--to`)를 주면 통과한 요청으로 계산합니다.
 - 응답시간이 없는 로그의 응답시간 조건, 단위를 모르는 로그에 `ms`나 `s`를 준 조건은 확인할 수 없으므로 종료 코드 1입니다. 형식이 틀린 조건과 모르는 지표, `--server`나 `--interactive`와 함께 쓰는 것은 종료 코드 2입니다.
@@ -352,6 +407,8 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | `--html` | 결과를 HTML 파일로 저장 |
 | `--json` | 결과를 JSON 파일로 저장 (키는 아래 "JSON 출력") |
 | `--trend` | N분 단위의 요청 수, 4xx, 5xx, 5xx 비율, 응답시간 p95 추이. N은 하루를 나누는 분(1, 5, 10, 15, 30, 60 등)이나 `auto` |
+| `--slo` | 응답시간이 이 한도(`500ms`, `0.5s`, 단위 없는 숫자, 뒤에 `:99`로 목표 비율) 이하인 요청의 비율을 전체, URI별, `--trend` 구간별로 표시하고, 한도 초과의 공통점(Findings)을 알려 줌 (위 "응답시간 한도와 분포") |
+| `--latency` | 응답시간의 구간별 분포와 가장 느린 개별 요청(원본 파일과 줄 번호)을 표시 |
 | `--compare-at` | 이 시각(`yyyy-MM-dd[ HH:mm[:ss]]`) 앞과 뒤의 5xx 비율을 비교하고, 변화를 URI 자체의 변화와 요청 구성 변화로 나눠 표시 |
 | `--compare-files` | 같은 비교를 첫 로그 파일과 나머지 로그 파일로 수행 |
 | `--ip` | 이 클라이언트 IP의 요청만 분석. `.`이나 `:`로 끝나면 접두어 |
@@ -406,7 +463,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 ```json
 {
-  "aloft": "1.1.31",
+  "aloft": "1.1.32",
   "files": ["access.log"],
   "filter": {"ip": null, "uri": "/api/", "status": "5xx"},
   "maxKeysReached": 100000,
@@ -452,6 +509,8 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | `time` | `start`, `end`, `totalSecs`, `requestsPerSec`, `peakPerSecond`/`peakPerMinute`의 `count`와 `at` |
 | `bytes` | `total`, `average`, `min`, `max` |
 | `duration` | `total`, `average`, `min`, `max`, `p50`, `p90`, `p95`, `p99`, `percentileSample`의 `size`와 `of`, `unit` |
+| `slo` (`--slo`) | `given`(준 그대로), `limit`(로그의 단위로 바꾼 한도), `unit`, `within`, `over`, `total`, `percentWithin`. 보여 줄 수 없으면 `given`과 `reason` |
+| `sloFindings` (`--slo`) | Findings마다 객체 하나: `kind`(`errorBudget`, `concentratedUri`, `spreadUris`, `uriUnknown`, `slowAsAWhole`, `slowTail`, `sameLongestTime`, `onePeriod`, `slowerUnderLoad`, `notFromLoad`), 그 판단에 쓴 숫자(`errorBudget`은 `targetPercent`, `allowedOver`, `over`, `met`), `text`(화면의 문장). 해당하는 것이 없으면 빈 배열 |
 | `comparison` | `at`(`--compare-at`) 또는 `beforeFile`과 `afterFiles`(`--compare-files`), `requestsWithoutTime`, `beforeRequests`, `before5xx`, `before5xxPercent`, `afterRequests`, `after5xx`, `after5xxPercent`, `change5xxPoints`, `changeRange95`의 `low`와 `high`, `byRatePoints`, `byMixPoints`, `review` |
 | `security` | 유형마다 객체 하나: `finding`(유형 이름), `requests`, `statuses`(응답 코드별 건수), `topSources`(`ip`, `count`), `topSourcesApproximate`와 `sourceLimit`(출처를 버렸을 때만), `frontPageSize`(`/`의 200 응답 크기를 버렸을 때만: `certain`, 확실하면 `bytes`와 `countAtLeast`, `responses`, `sizeLimit`), `frontPageSize2xx`(`bytes`, `count`, 크기를 버렸으면 `countIsMinimum`), `sizesApproximate`와 `sizeLimit`(크기를 버렸을 때만), `review` |
 | `checks` | 조건마다 객체 하나: `condition`(준 그대로), `met`(`true`, `false`, 확인할 수 없으면 `null`), `value`(숫자, 단위 없이, 응답시간은 비교한 값 그대로, 비율은 소수 둘째 자리까지 반올림) 또는 `reason`(확인할 수 없는 이유), 비율 조건(`5xx%`)에는 `matchedRequests`(해당 요청 수)와 `totalRequests`(필터를 통과한 전체 요청 수), `avg` 조건에는 `sum`(응답시간의 십진 합계)과 `count`(응답시간이 있는 요청 수) |
@@ -460,9 +519,12 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 |---|---|
 | `time.byHour`, `ip.all`, `ip.cClass`, `ip.private`, `method`, `uri.all`, `uri.withoutQuery`, `uri.dynamic`, `uri.extension`, `uri.status200`, `uri.status403`, `uri.status404`, `uri.status5xx`, `uri.cgi`, `protocol`, `client.os`, `client.browser` | `value`, `count`, `perUnit` |
 | `status` | `value`(응답 코드), `name`(이름), `count`, `perUnit` |
-| `time.trend` (`--trend`) | `time`, `requests`, `status4xx`, `status5xx`, `percent5xx`, `p95`(응답시간이 있을 때) |
+| `time.trend` (`--trend`) | `time`, `requests`, `status4xx`, `status5xx`, `percent5xx`, `p95`(응답시간이 있을 때), `percentWithinSlo`(`--slo`를 줬을 때) |
 | `comparison.byUri` | `uri`, `beforeRequests`, `before5xxPercent`, `afterRequests`, `after5xxPercent`, `byRatePoints`, `byMixPoints` |
 | `duration.slowestByTotal`, `duration.slowestByAverage` | `uri`, `count`, `total`, `average`, `max` |
+| `slo.urisOver` (`--slo`) | `uri`, `count`, `over`, `percentWithin` |
+| `duration.distribution` (`--latency`) | `range`, `over`(이 값 초과, 0 행은 `null`), `upTo`(이 값 이하, 마지막 열린 구간은 `null`), `count`, `percent`, `cumulativePercent` |
+| `duration.slowestRequests` (`--latency`) | `uri`, `duration`, `status`, `method`, `client`, `time`, `file`, `line` |
 
 `title`은 화면의 표 제목이라 바뀔 수 있으니, 표는 `id`로 찾습니다.
 
@@ -523,6 +585,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.32 | 2026-12-29 | `--slo`: 응답시간이 한도 안에 든 요청의 비율을 전체, URI별, 추이 구간별로 표시하고 `--fail-if "slo% < 99"`로 판정. 한도 초과의 공통점을 짚는 Findings(한 URI 집중, 느린 꼬리, 같은 최장 시간, 한 시기 집중, 부하와의 관계, `--slo 500ms:99`의 에러 예산). `--latency`: 응답시간의 구간별 분포와 가장 느린 개별 요청. 필터로 빠진 IIS 파일의 `time-taken` 머리말 때문에 단위를 모르는 응답시간을 밀리초로 보아 `--fail-if "p95 > 500ms"`가 참이 되던 문제. `--fail-if`의 건수 조건이 긴 소수 한도(`requests > 1.99999999999999999`)를 정수와 같은 값으로 보던 문제 |
 | v1.1.31 | 2026-12-29 | IIS 파일 중간의 `#Fields:` 머리말이 `date`와 `time`을 더해도 그 뒤 요청의 시각을 읽지 못해 시간 범위, 추이, 비교, 장애 분석에서 빠지던 문제. IIS의 한 칸짜리 잘린 줄(`500`)을 머리말과 대조하지 않고 요청으로 세던 문제. `--fail-if`의 `avg` 조건이 요청 순서에 따라 참과 거짓이 바뀌던 문제. 첫 `#Fields:`에 `sc-status`가 없는 IIS 파일을 JSON 등 다른 형식의 파일과 함께 주면 그 파일의 요청이 모두 빠지던 문제. JSON의 epoch 소수 초를 반올림해 자정 직전(`1798502399.9999`)의 요청이 다음 초로 넘어가던 문제. JVM의 지역 설정이 `th_TH`나 `ar_EG`이면 epoch 시각과 다른 오프셋에서 옮긴 시각이 달라져 시간 범위에서 요청이 빠지던 문제. JVM의 시간대가 건너뛴 날짜(`Pacific/Apia`의 2011-12-30)의 IIS 요청이 시각 없는 요청이 되어 시간 범위와 비교에서 빠지던 문제. `--fail-if`의 비율 조건이 긴 소수 한도(`5xx% > 11.11111111111111`)를 비율과 같은 값으로 보아 초과를 놓치던 문제 |
 | v1.1.30 | 2026-12-28 | IIS에서 주소 조각처럼 보이는 쿼리(`unknown,`, `192.0.2.8,`, `-,`, `,`)를 뒤 칸과 합쳐 그 줄을 빼거나, 앞선 다른 `#Fields:` 머리말로 읽어 500을 100으로 세던 문제 |
 | v1.1.29 | 2026-12-28 | IIS에서 쉼표로 끝나는 URI(`/api/test,`), 쿼리, User-Agent를 주소 목록처럼 뒤 칸과 합쳐 그 줄을 칸 수 불일치로 빼던 문제(그 줄의 500이 빠져 `5xx > 0`이 거짓) |
