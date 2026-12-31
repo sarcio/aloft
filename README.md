@@ -1,6 +1,6 @@
 # aloft
 
-Access Log File Tester (v1.1.34)
+Access Log File Tester (v1.1.35)
 
 Apache HTTP Server, nginx, IIS, JEUS, AWS ALB 등의 접근 로그를 읽어 요청 통계와 응답시간 분석 결과를 보여주는 도구입니다.
 
@@ -118,6 +118,11 @@ java -jar aloft.jar -f access_log --trend auto
 
 ```
 
+- `--trend-status 404,429`: 고른 응답 코드나 분류(`5xx`)의 구간별 건수와 구간 요청 수, 비율을 별도 표(JSON `time.trendStatus`)로 보여 줍니다. 분모는 필터를 통과한 구간의 전체 요청이므로 `--status`로 거른 것과 달리 비율이 남고, 기존 추이 열과 `--fail-if`의 판정은 그대로입니다. 요청은 있지만 그 코드가 없는 구간은 0건, 0%로 적습니다.
+- `--trend-empty show`: 첫 요청과 마지막 요청 사이에서 요청이 없는 구간도 행으로 보여 줍니다. 그 행의 요청, 4xx, 5xx는 0이고 5xx 비율과 p95는 `-`(JSON `null`)입니다. 로그에 기록된 요청이 없다는 뜻일 뿐 트래픽이나 장애가 없었다는 증거는 아닙니다(수집이 끊겼을 수 있음). `--trend-empty range`는 `--from`과 `--to`의 양 끝까지 채웁니다(둘 다 있어야 하고, 경계 구간은 범위에 일부만 들 수 있음). 채울 행이 10000개를 넘으면 채우지 않고 필요한 행 수와 함께 더 긴 간격을 안내합니다. 관측 공백 탐지(`--incident`)는 그대로입니다.
+- `--trend auto`의 기준: `--trend-target-rows N`은 목표 행 수(기본 60), `--trend-auto-basis occupied`는 첫 요청부터 마지막 요청까지의 시간 폭(`span`, 기본) 대신 요청이 있는 구간의 수로 간격을 고릅니다. 며칠 떨어진 두 건이 720분 한 행씩으로 뭉개지지 않고 1분 간격 두 행으로 남습니다. 하루 간격으로도 목표를 넘으면 행이나 요청을 버리지 않고 목표 초과를 알립니다. 둘 중 하나를 주면 기준, 목표, 고른 간격, 실제 행 수가 화면과 JSON `trend.auto`에 남습니다.
+- 추이의 p95는 응답시간을 `--maxkeys`의 10배(기본 100만 개)까지 보관해 구하고, 그보다 많으면 고정 시드로 무작위로 뽑은 표본(응답시간마다 뽑힐 확률이 같아, 빠른 요청과 느린 요청이 번갈아 나오는 것처럼 되풀이되는 순서에도 한쪽 값만 뽑히지 않음)으로 추정해 `p95 : estimated from ...`(JSON `trend.p95Sample`)으로 알립니다. `--trend-sample N`으로 상한을 정하고, `--trend-p95 off`는 응답시간을 보관하지 않아 p95 열 없이 요청 수와 오류 추이만 냅니다. 어느 경우든 구간의 요청 수, 4xx, 5xx, `--slo`의 한도 안 비율은 모든 요청으로 센 정확한 값이고, 같은 입력은 언제나 같은 표본을 씁니다. 표본으로 구한 p95는 추정값이라 정확한 값과 다를 수 있고, `--compare-*`의 전후 p95도 같은 방식으로 뽑습니다. 표본에 든 응답시간이 없는 구간의 p95는 `-`입니다.
+
 ### 두 구간 비교 (배포 전후)
 
 `--compare-at 시각`은 그 시각보다 앞선 요청(Before)과 그 시각부터의 요청(After)의 5xx 비율을 비교합니다. 시각은 `--from`과 같은 형식(`yyyy-MM-dd[ HH:mm[:ss]]`)이고 로그에 적힌 시각과 그대로 비교합니다. `--from`, `--to`, `--compare-at`의 날짜 구분자는 `-`, `/`, `.` 중 같은 것을 두 번 쓰고, 시각 앞에는 공백 한 칸이나 `T`를 씁니다. 숫자만 쓴 `yyyyMMdd[HHmm[ss]]`도 받습니다. 그 밖의 형식(`09::00`, `0:900`, 끝에 붙은 `/` 등)은 시각을 추측하지 않고 종료 코드 2로 거부합니다. `--compare-files`는 같은 비교를 첫 로그 파일(Before)과 나머지 파일(After)로 합니다. 둘 중 하나만 쓸 수 있습니다.
@@ -151,12 +156,15 @@ java -jar aloft.jar before.log after.log --compare-files
 - 위 예처럼 전체 비율은 내려갔는데 같은 URI의 오류율은 올라갔다면, 헬스 체크처럼 오류가 없는 요청이 늘어 전체 숫자가 좋아 보이는 것입니다. 이런 경우와 변화의 대부분이 요청 구성에서 온 경우를 Review가 알려 줍니다.
 - `5xx Change by URI` 표는 변화에 크게 기여한 URI를 보여 줍니다(`-mr`의 행 수 제한 적용). By rate와 By mix는 그 URI가 전체 변화에 더한 값입니다. 한쪽에만 있는 URI는 전부 By mix로 셉니다.
 - URI는 쿼리 문자열을 떼고, 숫자이거나 16자 이상의 16진수인 경로 조각을 `*`로 묶습니다(`/order/123`은 `/order/*`).
+- 요청 대상이 얼마나 바뀌었는지: `URI groups on both sides`(양쪽에 다 있는 URI 묶음의 수와 전후 요청 수, 각 쪽 전체 중 비율), `only before`, `only after`(한쪽에만 있는 묶음)를 보여 줍니다(JSON `uriOverlap`). 표에서 `-mr`로 숨긴 행과 기여가 0인 묶음도 포함합니다. 양쪽에 다 있는 묶음이 없으면 같은 URI의 전후 오류율을 비교할 수 없다고 알리고, 한쪽에만 있는 묶음은 구성 변화로 셉니다. `--maxkeys`를 넘어 `(other URIs)`로 합쳐진 요청은 양쪽에 있는지 알 수 없어 따로 적습니다. 요청이 없는 쪽의 비율은 `-`입니다.
+- 응답시간이 있는 로그는 전후의 응답시간 수, 평균, p95와 그 차이, 배수(`Response time change`)를 함께 보여 줍니다(JSON `duration`). 오류가 늘지 않은 성능 저하도 같은 보고서에서 봅니다. 앞이 0이면 배수는 내지 않고, 한쪽에 응답시간이 없거나 파일마다 단위가 다르면(`mixed`) 비교하지 않고 이유를 적습니다. 응답시간이 `--maxkeys`의 10배보다 많은 쪽의 p95는 표본으로 추정하고 표본 수를 적습니다. 차이가 우연보다 큰지는 판정하지 않습니다. 한 URI 묶음의 전후를 보려면 `--uri-group-match`나 `--uri`로 고릅니다.
+- `--compare-files`는 두 쪽의 시간 범위(`Before time range`, `After time range`)와 시각이 있는 요청, 없는 요청 수를 보여 주고, 범위가 겹치는지(끝점만 같아도 겹침), 뒤 파일 전체가 앞 파일보다 이른지(파일 순서 확인), 시각이 없어 판정할 수 없는지를 `Time ranges`에 적습니다(JSON `timeRanges`의 `relation`: `apart`, `overlap`, `reversed`, `unknown`). 비교는 여전히 파일 기준이고, 범위가 겹친다고 같은 요청이 양쪽에 있다는 뜻은 아닙니다.
 - `--ip`, `--uri`, `--from`, `--to`를 함께 주면 그 조건을 통과한 요청만 비교합니다. `--status`와는 함께 쓸 수 없습니다. 시각을 읽지 못한 요청은 `--compare-at`에서 빠지고 그 건수가 표시됩니다.
 - 0.1보다 작은 값은 소수 넷째 자리까지 표시합니다.
 
 ### 특정 요청만 골라 보기
 
-`--ip`, `--uri`, `--status`를 주면 조건에 맞는 요청만으로 전체 보고서를 다시 만듭니다. 여러 개를 주면 모두 맞는 요청만 남습니다.
+`--ip`, `--uri`, `--status`와 아래 표의 다른 조건을 주면 조건에 맞는 요청만으로 전체 보고서를 다시 만듭니다. 여러 개를 주면 모두 맞는 요청만 남습니다. `--method`와 응답시간 조건은 성공한 요청도 함께 남기므로 `--status`와 달리 비교(`--compare-at`, `--compare-files`)와 `--incident`에 함께 쓸 수 있습니다. 준 조건은 화면과 HTML, JSON의 `filter`에 남고 `--incident`의 재현 명령에도 그대로 붙습니다.
 
 | 옵션 | 맞는 조건 |
 |---|---|
@@ -166,12 +174,29 @@ java -jar aloft.jar before.log after.log --compare-files
 | `--uri '*.env'` | `*`로 시작하면 `*` 뒤의 글자가 URI에 포함 |
 | `--status 404` | 응답 코드가 일치 |
 | `--status 5xx` | 응답 코드 분류(1xx~5xx)가 일치 |
+| `--method POST` | 로그에 적힌 메서드가 정확히 일치(대소문자 구분, `post`는 다름). 메서드가 없는 요청과 로그에 없는 메서드는 고르지 않음 |
+| `--duration-min 100ms`, `--duration-max 0.5s` | 응답시간이 그 값 이상, 이하(양 끝 포함). 단위 없는 수는 로그에 적힌 단위 그대로, `ms`와 `s`는 단위를 아는 로그(ALB, IIS, JSON의 `_ms` 키나 `ms` 접미사)에서만 환산. 단위를 모르는 로그에 `ms`나 `s`를 주면 종료 코드 1. 응답시간이 없는 요청은 빠지고, 시간 범위와 다른 조건을 모두 통과한 요청 중 그 수를 알림 |
+| `--security-kind env` | `--security`가 세는 유형(`env`, `git`, `credential`, `metadata`, `traversal`, `wordpress`)에 해당하는 요청. 보고서와 같은 판별을 쓰므로 인코딩(`%2eenv`)과 대소문자(`.ENV`) 변형도 고름. 여러 번 주면 그 가운데 하나에 해당하는 요청(한 요청은 한 번만 셈). 여러 유형에 해당하는 요청은 그 가운데 어느 유형으로도 고름 |
+| `--uri-group-match '/shop/*/cart'` | 비교와 장애 분석이 쓰는 URI 묶음(쿼리를 떼고 숫자와 긴 16진수 id를 `*`로 바꾼 경로)이 정확히 그 값인 요청. 정규식이나 와일드카드가 아니라 묶음 이름과의 비교 |
+| `--ip-address 2001:db8:1::1` | 주소 값이 같은 요청. IPv6의 압축, 확장, 대소문자 표기가 달라도 같은 주소로 봄. `::ffff:192.0.2.7`은 `192.0.2.7`과 같은 주소. zone(`fe80::1%eth0`)을 적으면 그 zone만, 안 적으면 모든 zone |
+| `--ip-cidr 2001:db8:1::/48` | 주소가 그 대역(IPv4는 `/0`부터 `/32`, IPv6는 `/0`부터 `/128`)에 드는 요청. `--ip-address`와 `--ip-cidr`는 여러 번 줄 수 있고 하나만 맞으면 됨 |
+| `--ip-source first` | 주소 목록(`client, proxy`)에서 IP 필터(`--ip`, `--ip-address`, `--ip-cidr`)가 볼 주소: `any`(기본, 목록의 어느 주소든), `first`, `last`. `first`와 `last`는 그 자리의 값만 보므로 자리가 비었거나 `-`이면(`192.0.2.1,`) 고르지 않고 다른 자리의 주소로 대신하지 않음. 신뢰할 프록시를 추정하지 않음 |
 
 ```sh
 java -jar aloft.jar -f access_log --ip 203.0.113.5
 java -jar aloft.jar -f access_log --uri /api/ --status 5xx --trend 5
+java -jar aloft.jar -f access_log --uri /api/order --method POST --incident
+java -jar aloft.jar -f access_log --duration-min 500ms --trend 5
 
 ```
+
+- `--uri`는 집계한 URI와 문자열 그대로 비교하고 디코딩하지 않습니다. JSON lines에서 읽은 URI는 공백이 `%20`, 큰따옴표가 `%22`이고, 텍스트 로그의 URI에는 둘 다 들어갈 수 없습니다. 조건에 공백이나 큰따옴표가 있으면 `Setting`(JSON `uriFilterNote`)에 이 규칙을 적고, 선택이 0건이면 `%20`, `%22`로 쓰라고 안내합니다. 조건을 바꾸거나 서로 다른 URI를 합치지는 않습니다.
+- `--reference-offset +09:00`(또는 `-0500`, `Z`)은 모든 시각을 보여 주고 비교하는 기준 UTC 오프셋을 고정합니다. 주지 않으면 전처럼 첫 요청의 오프셋입니다. 파일이나 요청 순서가 달라도 같은 `--from`, `--to`, `--compare-at`이 같은 요청을 고르고, `--incident`의 재현 명령에도 붙습니다. 오프셋 없이 적힌 시각은 옮기지 않습니다. JSON `settings.baseOffsetSource`는 `option`이나 `firstRequest`입니다.
+- `--duration-unit ms`는 단위를 아는 응답시간(AWS ALB 초, IIS time-taken, `ms`로 끝나는 값이나 JSON 키)을 ms로 맞춰 요약, URI별 통계, 추이, 조건, 장애의 느림 기준에 씁니다. 형식이 다른 파일을 함께 읽을 때 `mixed`가 되지 않습니다. 단위를 모르는 응답시간(Apache `%D`, `%T` 등)이 있으면 추측하지 않고 파일과 줄을 알려 종료 코드 1로 멈춥니다.
+- `--ip-normalize address`는 IPv6 클라이언트를 표기가 아니라 128비트 주소로 셉니다(`2001:DB8::1`, `2001:db8:0:0:0:0:0:1`, `[2001:db8::1]`은 하나). IP 표, `--incident`의 클라이언트 수, 보안 점검의 출처에 함께 적용하고, 로그의 표기 수와 주소 수를 `Setting`(JSON `settings.ipv6Spellings`, `ipv6Addresses`)에 적습니다. zone(`%eth0`)이 다르면 합치지 않고, IPv4 매핑 주소(`::ffff:192.0.2.1`)는 IPv6로 두며 `address-v4`를 주면 IPv4와 합칩니다. 주소 목록은 주소마다 바꿉니다. DNS나 외부 조회는 하지 않습니다.
+- `--static-ext LIST`는 정적 요청으로 볼 확장자 목록을 바꾸고, `--static-ext-add LIST`는 기본 목록(html, js, css, jpg, gif, png, ico, swf, xml)에 더합니다(`svg,webp,woff2`). 앞의 점과 대소문자, 중복은 정리하고, `--static-ext ""`는 목록을 비웁니다. 목록의 확장자로 끝나는 경로는 "Only Dynamic Request" 표에서만 빠지고 다른 집계는 그대로입니다. 적용한 목록은 `Setting`과 JSON `settings.staticExtensions`, `staticExtensionsDefault`에 남습니다. 확장자는 서버가 응답을 어떻게 만들었는지 증명하지 않습니다.
+- `--peaks off`는 초당, 분당 피크를 세지 않습니다. 피크는 요청이 있는 분마다 61개의 수를 두므로 기간이 길고 요청이 드문 로그에서 `--maxkeys`로 줄지 않는 메모리입니다. 요청 수, 시작과 끝, 평균 처리량은 그대로이고 피크 자리에는 `not counted (--peaks off)`(JSON `time.peaks`)를 적습니다. `--trend`와 `--incident`의 집계는 따로입니다.
+- `--from`, `--to`를 주면 `Setting`에 적용한 범위(초 단위, 양 끝 포함)와 시각을 비교한 기준 오프셋(첫 요청의 오프셋. 로그 시각에 오프셋이 없으면 적힌 대로 비교)을 적고, `-e`를 주면 쓴 문자셋을 적습니다. JSON은 `settings`(`from`, `to`, `endsIncluded`, `baseOffset`, `charset`)를 항상 쓰고, 주지 않았거나 알 수 없는 값은 null입니다(`charset` null은 JVM 기본값). 실제 첫 요청과 마지막 요청 시각은 그대로 `summary.time`에 있습니다.
 
 ### 보안 점검
 
@@ -183,8 +208,10 @@ java -jar aloft.jar -f access_log --uri /api/ --status 5xx --trend 5
 | Git metadata | `.git` 디렉터리 (`/.git/config`, `/.git/HEAD` 등) |
 | Credential file | `.aws`, `.azure`, `.config/gcloud`, `.docker`, `.kube`, `.ssh` 아래의 파일 |
 | Directory metadata | `.DS_Store`, `.svn`, `.hg`, `.bzr` |
-| Path traversal | `../`가 들어간 요청. 쿼리 문자열(`/?file=../../.env`), `%2e`, 이중 인코딩, 역슬래시도 봅니다 |
+| Path traversal | `..`이 경로 구성 요소 전체인 요청(`/a/../x`, 끝의 `/..`). 쿼리 문자열에서는 값의 시작(`/?file=../../.env`)과 `&`, `;`, 쉼표 뒤도 봅니다. `%2e`, 이중 인코딩, 역슬래시도 봅니다. 이름 안의 `..`(`/a-../x`, `/v1..2/x`)은 세지 않습니다 |
 | WordPress login | `wp-login.php` |
+
+유형은 저마다 따로 판별합니다. `/.git/.env`처럼 여러 유형에 해당하는 요청은 해당하는 유형마다 세고, 그런 요청이 있으면 `Several kinds` 줄이 그 수를 알립니다. 그래서 유형별 건수의 합은 요청 수보다 클 수 있습니다.
 
 유형마다 다음을 보여 줍니다.
 
@@ -200,6 +227,9 @@ java -jar aloft.jar -f access_log --security
 java -jar aloft.jar -f access_log --security --status 2xx
 
 ```
+
+- 깨진 링크의 Referer는 기본으로 URL 그대로 셉니다. `--incident --referer-group page`는 scheme, host, path 기준으로 묶어(쿼리와 fragment 제외) 추적용 값만 다른 같은 페이지를 한 수정 대상으로 봅니다. `--referer-keep-query id,page`는 페이지를 구분하는 쿼리 키만 남깁니다. 호스트나 경로가 다르면 합치지 않습니다. 기준은 `Setting`과 JSON `settings.refererGroup`, `refererKeepQuery`에 남습니다.
+- 2xx 응답 크기를 비교하는 첫 화면 크기의 출처를 `Front page baseline`에 적습니다: 기준 크기, `/`의 200 응답 수와 그중 가장 흔한 크기의 수, 확실한지, 어느 요청에서 얻었는지(JSON `securityBaseline`). 기본은 시간 범위의 모든 요청이고 IP 필터는 적용하지 않습니다. `--security-baseline ip`를 주면 IP 필터(`--ip`, `--ip-address`, `--ip-cidr`)가 고른 클라이언트의 첫 화면만 기준으로 삼습니다. URI, 상태 같은 다른 필터는 첫 화면 자료를 지우지 않도록 기준에는 적용하지 않습니다. 고른 범위에 첫 화면 응답이 없으면 기준 없음으로 적고 전체 IP로 되돌리지 않습니다.
 
 ### 장애 구간 찾기
 
@@ -240,8 +270,13 @@ java -jar aloft.jar -f access_log --interactive
   - Broken links : the log has no Referer column, so the pages that link to missing paths are unknown
 ```
 
-- 기준(`--baseline`): `previous`(기본, 직전 60분), `day`(다른 날의 같은 시간 구간), `weekday`(다른 주의 같은 요일, 같은 시간 구간). 기준의 요청이 20건보다 적으면(로그의 처음, 다른 날이 없는 로그 등) 로그 전체에서 그 구간을 뺀 것을 기준으로 쓰고 이유를 적습니다.
-- 느린 응답: 로그 전체 응답시간의 95번째 백분위수를 1, 2, 5에 10의 거듭제곱을 곱한 값으로 올린 기준(예: 50000, 0.5) 이상인 응답입니다. 응답시간 칸이 없으면 404, 429, 5xx만 봅니다.
+- 기준(`--baseline`): `previous`(기본, 그 구간이 시작하기 직전 60분. `--trend 16`처럼 60분이 구간 길이로 나누어지지 않아도 정확히 60분 전의 분부터 셉니다. 구간이 20분보다 길면 세 구간을 확보하려고 구간 길이의 3배를 씁니다. `--trend 30`이면 90분이고, 실제 길이는 화면과 JSON의 `baseline.minutes`에 적습니다), `day`(다른 날의 같은 시간 구간), `weekday`(다른 주의 같은 요일, 같은 시간 구간). 기준의 요청이 20건보다 적으면(로그의 처음, 다른 날이 없는 로그 등) 로그 전체에서 그 구간을 뺀 것을 기준으로 쓰고 이유를 적습니다.
+- 구간 길이: `--incident-interval N`(하루를 나누는 분)을 주면 `--trend`와 무관하게 장애 구간을 N분으로 고정합니다. 추이를 1분이나 15분, `auto`로 바꾸거나 꺼도 두드러진 구간 수와 `incidents` 조건의 판정이 같습니다. 이 간격은 구간 집계, 기준, 변화 시점, 관측 공백에 모두 쓰이고, 어디서 온 값인지(`--incident-interval`, `--trend`, 기본값)를 화면과 JSON의 `intervalSource`에 적습니다. 주지 않으면 지금처럼 `--trend N`을 따릅니다.
+- 기준의 범위: `--baseline-scope past`를 주면 각 구간을 그보다 앞선 요청하고만 비교합니다(`day`와 `weekday`는 앞선 날과 앞선 주의 같은 시간). 기준의 요청이 20건보다 적으면 뒤의 요청을 섞지 않고 그 구간보다 앞선 요청 전체로 대체하고, 앞선 요청이 하나도 없으면 판정을 보류해 그 수를 적습니다. 로그에 뒤의 날짜가 더해져도 앞 구간의 기준과 초과 건수가 바뀌지 않으므로 과거 시점의 탐지를 그대로 재현합니다. 기본(`all`)은 로그 전체를 사후에 비교합니다.
+- 상세 종류: `--incident-detail 5xx`(`404`, `429`, `5xx`, `slow`)를 주면 두드러진 구간 가운데 그 종류의 상위 5개를 상세로 보여 주고 `--interactive`의 번호도 그 순서를 따릅니다. 전체 구간 수와 `incidents` 조건은 그대로이고, 전체 수, 그 종류의 수, 보여 준 수를 함께 적습니다. 404 구간이 많아 5xx 구간이 상위 5개에 들지 못할 때 씁니다.
+- ALB 로그의 5xx 구간에는 로드 밸런서 코드와 대상 서버 코드의 쌍별 실패 건수 표가 붙습니다(JSON `albStatusPairs`). 대상 코드가 `-`이면 "not recorded"(JSON `null`)로 적고 연결 실패로 단정하지 않습니다. 다른 형식의 파일에서 온 5xx는 `(other formats)`로 따로 셉니다.
+- 표준 입력(`-`)으로 받은 로그의 재현 명령에는 같은 로그를 다시 넣어야 한다는 안내(`Reproduce input`)가 붙고 JSON에는 `requiresStdin: true`가 들어갑니다. 원본을 보관하거나 경로를 추측하지 않습니다.
+- 느린 응답: 로그 전체 응답시간의 95번째 백분위수를 1, 2, 5에 10의 거듭제곱을 곱한 값으로 올린 기준(예: 50000, 0.5) 이상인 응답입니다. 응답시간 칸이 없으면 404, 429, 5xx만 봅니다. `--incident-slow slo`를 주면 `--slo`의 한도를 넘은(한도와 같은 값은 제외) 응답을 느린 응답으로 셉니다. 로그의 십진수로 비교하므로 50ms 한도에서 50은 빠지고 50.000000000000001은 듭니다. 기준의 출처와 단위, 응답시간이 없어 판정하지 못한 요청 수를 적고, 단위를 모르는 로그에 `ms`나 `s` 한도를 주면 느린 응답은 찾지 않고 이유를 알립니다. 재현 명령의 `--duration-min`은 한도 이상을 고르므로 한도와 같은 요청도 보입니다.
 - 두드러진 구간: 실패가 5건 이상이고, 기준 비율로 예상한 건수보다 3건 이상, 그리고 표준편차의 3배 이상 많은 구간입니다. 예상보다 더 실패한 건수(초과 실패 건수, Excess) 순으로 5개까지 보여 주고, 나머지는 개수만 알려 줍니다. `Started`는 같은 종류로 두드러진 구간이 이어질 때 그 처음입니다.
 - 구간마다 경로별로 실패 건수, 요청 수, 기준 구간의 실패율, 초과 실패 건수를 보여 줍니다. 초과 실패 건수는 `--compare-at`과 같은 방법으로 경로 자체의 실패율 변화(By rate)와 요청 구성 변화(By mix)로 나누고, 모든 경로의 값을 더하면 구간의 초과 실패 건수가 됩니다. 경로는 쿼리 문자열을 떼고 숫자 id를 `*`로 묶습니다(`/api/order/*`).
 - 한 디렉터리의 경로 두 개 이상이나 경로 하나가 실패의 절반을 넘으면 `Concentrated on`에 묶어서 보여 주고, 재현 명령의 `--uri`에 씁니다. 기준 구간에서 실패한 적이 없고 요청이 3건 이하인 경로의 실패는 "요청이 적은 경로의 첫 실패"로 따로 셉니다(스캐너나 깨진 링크 여러 개에서 흔함).
@@ -249,8 +284,8 @@ java -jar aloft.jar -f access_log --interactive
 - `Other columns`: 경로 밖의 칸 중 클라이언트 대역(IPv4는 `a.b.c.0/24`, IPv6는 앞 세 묶음 `/48`(`::` 생략, 앞자리 0, 대소문자, `[주소]:포트`, `%zone`, IPv4 꼬리를 풀어 같은 대역은 표기가 달라도 하나로 셈), 호스트 이름은 `*.도메인`), User-Agent, 메서드, 응답 코드, 파일(여러 파일일 때)에서 실패의 절반을 넘게 차지하고, 기준 구간의 요청에서 차지하는 비율보다 2배 이상인 값입니다. 응답 코드는 기준 구간의 실패 안에서의 비율과 비교합니다(5xx 코드는 전체 요청에서 늘 드물기 때문). 평소에 없던 값이 먼저 나옵니다. 예를 들어 Elastic 예제 로그에서는 404 구간의 93%가 평소 요청에 없던 `144.76.95.0/24`와 `MJ12bot` User-Agent에서 왔다고 알려 줍니다. 가장 큰 경로와 첫 값이 함께 실패의 절반을 넘으면 `Together`에 그 건수를 적습니다. 구간 상세에는 칸, 값, 실패 건수, 실패 중 비율, 기준 비율, 그 값의 실패율과 기준 실패율 표가 나옵니다.
 - `Level changes`(변화 시점): 404, 429, 5xx, 느린 응답의 비율이 어느 시각부터 2배 이상 높아지거나 낮아져 60분 이상 그대로인 때입니다. 5분 구간으로는 두드러지지 않는 "배포 뒤 조금씩 계속 나빠진" 경우를 잡습니다. 비율이 다른 곳에서 나누는 이진 분할로 찾은 뒤, 앞뒤 차이가 10건 이상이고 통계적으로 뚜렷하며(로그우도비 15 이상), 앞뒤를 각각 반으로 나눠도 네 부분 모두 제 편에 있는 경우만 남기므로 짧은 급증은 변화 시점이 되지 않습니다. 요약에는 가장 큰 변화(`5xx responses 1.11% -> 10.00% from 2026-12-05 11:00, stayed until the end of the log (3h 0m)`)와 그 앞뒤를 보는 명령(5xx는 `--from`, `--to`, `--compare-at`, 나머지는 `--trend`)이 나오고, Incident Analysis의 Level Changes 표에 10개까지 나옵니다.
 - 볼 줄: 몰린 경로마다 실패한 요청 두 줄을 파일 이름과 줄 번호(`파일:줄`, 표준 입력은 `standard input:줄`)로 보여 줍니다. 예시 줄은 클라이언트 주소(IPv4 끝자리, IPv6는 앞 두 묶음만, 호스트 이름은 첫 부분), 다른 IPv4 주소의 끝자리, common 로그의 사용자 이름, 쿼리 문자열의 값을 가립니다.
-- 재현 명령은 그 구간과 응답 코드, 경로로 좁힌 aloft 명령입니다(`--trend 1`로 분 단위 추이). `--ip` 필터를 줬으면 그대로 붙습니다. `--uri`, `--from`, `--to`를 줬으면 처음 분석보다 넓어지지 않게 합니다. 시간은 구간과 한도가 겹치는 범위를 초까지 쓰고, `--uri`는 쿼리가 붙었거나 `*` 포함 조건이면 그대로, 경로가 더 좁은 접두어면 경로를 씁니다. `-e`로 준 문자셋도 붙습니다. 입력 파일은 처음 준 순서대로 붙이고, 이름이 `-`로 시작하는 파일(`-capture.log`, `--help`)은 옵션으로 읽히지 않게 `-f`를 앞에 붙입니다(표준 입력 `-`는 그대로). 경로별 재현 명령과 변화 시점의 앞뒤 명령도 같습니다. 경로가 없는 요청(메서드 없는 이상 요청, URI 키가 없는 JSON 줄)은 경로 `-`로 보이지만 `--uri`로 고를 수 없으므로, 그런 요청에 몰린 구간의 명령에는 `--uri`를 넣지 않습니다. 같은 구간에 다른 경로의 실패도 있으면 명령이 그것까지 고른다는 `Reproduce note`(JSON `commandNote`)를 붙입니다. URI가 정말 `-`인 요청(`GET - HTTP/1.1`)은 전처럼 `--uri -`를 씁니다.
-- 관측 공백: 요청이 하나도 없는 구간이 두 개 이상 이어지고, 직전 60분의 요청 수로 보면 그동안 10건 이상 있었어야 하는 시간입니다. 로그 수집이 멈췄거나 서버가 응답하지 못한 시간일 수 있습니다. 긴 순서로 5개까지 보여 줍니다.
+- 재현 명령은 그 구간과 응답 코드, 경로로 좁힌 aloft 명령입니다(`--trend 1`로 분 단위 추이). `--ip` 필터와 `--method`, `--ip-address` 같은 다른 조건을 줬으면 그대로 붙습니다. 실패가 `*`가 든 묶음 하나(`/shop/*/cart`)에 집중되면 `--uri` 대신 `--uri-group-match`로 그 묶음만 고르고, 느린 응답 구간은 그 분석의 느림 기준을 `--duration-min`으로 붙여 느린 요청만 고릅니다. `--uri`, `--from`, `--to`를 줬으면 처음 분석보다 넓어지지 않게 합니다. 시간은 구간과 한도가 겹치는 범위를 초까지 쓰고, `--uri`는 쿼리가 붙었거나 `*` 포함 조건이면 그대로, 경로가 더 좁은 접두어면 경로를 씁니다. `-e`로 준 문자셋도 붙습니다. 입력 파일은 처음 준 순서대로 붙이고, 이름이 `-`로 시작하는 파일(`-capture.log`, `--help`)은 옵션으로 읽히지 않게 `-f`를 앞에 붙입니다(표준 입력 `-`는 그대로). 경로별 재현 명령과 변화 시점의 앞뒤 명령도 같습니다. 경로가 없는 요청(메서드 없는 이상 요청, URI 키가 없는 JSON 줄)은 경로 `-`로 보이지만 `--uri`로 고를 수 없으므로, 그런 요청에 몰린 구간의 명령에는 `--uri`를 넣지 않습니다. 같은 구간에 다른 경로의 실패도 있으면 명령이 그것까지 고른다는 `Reproduce note`(JSON `commandNote`)를 붙입니다. URI가 정말 `-`인 요청(`GET - HTTP/1.1`)은 전처럼 `--uri -`를 씁니다.
+- 관측 공백: 요청이 하나도 없는 구간이 두 개 이상 이어지고, 공백이 시작하기 직전 60분(구간이 20분보다 길면 구간 길이의 3배)의 요청 수로 보면 그동안 10건 이상 있었어야 하는 시간입니다. 로그 수집이 멈췄거나 서버가 응답하지 못한 시간일 수 있습니다. 긴 순서로 5개까지 보여 줍니다.
 - 깨진 링크: 404 경로(쿼리 문자열 제외)마다 Referer를 셉니다. 한 페이지가 절반 넘게(2건 이상) 보냈으면 `page to fix`(그 페이지의 링크를 고칠 후보), Referer가 빈 요청이 절반을 넘으면 `direct`(외부 링크, 북마크, 직접 입력, 도구)입니다. 건수가 많은 경로 10개와 처음 나온 줄을 보여 줍니다. Referer 칸은 combined 형식(User-Agent 바로 앞의 따옴표 칸), IIS의 `cs(Referer)`, JSON lines의 `http_referer`, `referer`, `referrer` 키에서 읽습니다. AWS ALB 로그와 common 로그에는 Referer가 없습니다. Referer는 경로마다 20개까지 기억하고, 넘으면 건수가 가장 적은 것을 새 Referer로 바꾸며 새 Referer는 그 건수부터 셉니다. 그래서 늦게 나와도 절반 넘게 보낸 페이지는 입력 순서와 관계없이 남습니다. 이때 표의 Top Referer 건수는 그 페이지가 적어도 보낸 건수이고, `NOTE` 줄과 JSON의 `referersApproximate`, `topRefererCountMax`(많아야 보낸 건수), `refererLimit`으로 알립니다. 적어도 보낸 건수로 절반이 넘어야 `page to fix`이고, 많아야 보낸 건수로만 절반이 넘으면 `uncertain`(`Possibly a page to fix` 줄)입니다. Referer 칸이 있는 로그와 없는 로그를 함께 읽으면, Referer 칸이 없는 로그의 요청은 빈 Referer로 세지 않고 판정에서 뺍니다. 그런 경로는 요약과 안내 줄에 `judged on the 2 from logs with a Referer column, 8 from logs without one`처럼 판정에 쓴 요청 수와 뺀 요청 수를 적고, `NOTE` 줄과 JSON의 `noRefererColumn`(뺀 수), `judgedOn`(판정에 쓴 수)으로 알립니다.
 - 로그를 두 번 읽습니다. 처음 읽을 때 구간마다 건수와 응답시간 분포를, 404 경로마다 Referer를 세고, 두 번째에는 보여 줄 구간과 그 기준 구간의 요청만 경로별로 셉니다. 예시 줄은 경로마다 3줄까지만 보관하므로 메모리는 로그 크기에 비례하지 않습니다. 표준 입력은 처음 읽을 때 임시 파일(gzip)에 복사해 두었다가 두 번째에 읽고, 끝나면 지웁니다.
 - `--ip`, `--uri`, `--from`, `--to`와 함께 쓰면 조건을 통과한 요청만 봅니다. `--status`와는 함께 쓸 수 없습니다(골라낸 요청의 응답 코드가 모두 같아짐).
@@ -310,11 +345,15 @@ java -jar aloft.jar -f access_log --latency --maxrows 10
 
 ### 조건으로 실패 처리 (cron, CI)
 
-`--fail-if`는 결과에 대한 조건이 참이면 결과와 보고서 파일을 다 쓴 뒤 `FAIL-IF`와 함께 종료 코드 3으로 끝냅니다. 여러 번 줄 수 있고, 하나라도 참이면 3입니다. 결과 끝의 Checks에 조건마다 참과 거짓, 실제 값이 나옵니다. 응답시간 값은 요약처럼 소수 셋째 자리로 반올림하지 않고 비교한 값 그대로(100.0004 ms, 0.0004 ms) 적습니다.
+`--fail-if`는 결과에 대한 조건이 참이면 결과와 보고서 파일을 다 쓴 뒤 `FAIL-IF`와 함께 종료 코드 3으로 끝냅니다. 여러 번 줄 수 있고, 하나라도 참이면 3입니다. 결과 끝의 Checks에 조건마다 참과 거짓, 실제 값이 나옵니다. 응답시간 값은 비교한 값 그대로(100.0004 ms, 0.0004 ms) 적습니다. `max`와 `p50`부터 `p99`까지는 로그와 조건에 적힌 십진수로 비교하므로, 16자리가 넘어 같은 부동소수점 값이 되는 수도 가립니다(`500.00000000000001`은 `max > 500ms`가 참이고, 500은 `max > 499.99999999999999ms`가 참입니다). 응답시간이 `--maxkeys`의 10배보다 많아 백분위를 표본으로 구할 때는 표본의 값으로 비교합니다. 요약, 추이, 경로별 표의 응답시간은 로그에 적힌 소수 자릿수만큼(적어도 셋째 자리, 많아도 12자리) 보여 주므로 100.0004는 100이 아니라 100.0004, 0.0004는 0이 아니라 0.0004로 나옵니다.
 
 ```sh
 java -jar aloft.jar -f access_log --fail-if "5xx% > 1" --fail-if "p95 > 500ms" || echo "check failed: $?"
 java -jar aloft.jar -f access_log --from "2026-12-23 09:00" --fail-if "changes > 0"
+java -jar aloft.jar -f access_log --trend 1 --fail-if-trend "5xx% > 5" --consecutive 2
+java -jar aloft.jar -f access_log --compare-at "2026-12-30 10:00" --fail-if "after5xx% > 1" --fail-if "change5xxPoints > 0.5"
+java -jar aloft.jar -f access_log --fail-if "gaps > 0" --fail-if "skipped% > 1" --fail-if "pruned > 0"
+java -jar aloft.jar -f access_log --slo 500ms --fail-if "affected% > 0.2"
 
 ```
 
@@ -332,7 +371,13 @@ java -jar aloft.jar -f access_log --from "2026-12-23 09:00" --fail-if "changes >
 - 비율 조건은 반올림하기 전의 비율로 판정하고, 값 옆에 해당 요청 수와 전체 요청 수(`60/1080`)를 함께 적습니다. 3건 중 1건은 `33.33%`로 보이지만 `5xx% > 33.33`은 참입니다. 나누지 않고 해당 요청 수에 100을 곱한 값을 한도와 전체 요청 수의 곱과 십진수로 비교하므로, `11.11111111111111`처럼 긴 소수 한도도 그대로 판정합니다(9건 중 1건은 이 한도보다 큽니다).
 - 응답시간에 `ms`나 `s`를 붙이면 로그의 단위로 바꿔 비교합니다. 십진수로 바꾸므로 `1.001s`와 `1001ms`는 언제나 같은 판정입니다. 단위를 아는 로그(`ms` 접미사, IIS의 `time-taken`, JSON의 `_ms` 키, ALB의 초)에서만 되고, Apache `%D`처럼 적힌 그대로인 로그는 단위 없이 그 로그의 숫자로 줍니다. 단위는 집계한 응답시간으로만 정하므로, 필터로 빠진 파일의 IIS 머리말이나 `ms` 접미사는 남은 요청의 단위를 바꾸지 않습니다.
 - `avg` 조건은 로그에 적힌 응답시간을 십진수 그대로 더한 합계를 한도와 건수의 곱과 비교합니다. 요청 순서가 달라도 판정이 같고, 0.1, 0.2, 0.3ms의 평균은 정확히 0.2ms라서 `avg > 0.2ms`는 거짓, `avg == 0.2ms`는 참입니다. 값은 십진수로 나눈 평균(유효 숫자 16자리까지)이고, JSON의 `checks`에는 `sum`과 `count`가 함께 나옵니다.
-- 필터(`--ip`, `--uri`, `--status`, `--from`, `--to`)를 주면 통과한 요청으로 계산합니다.
+- 관측 공백: `gaps`(요청이 끊긴 공백의 수, 화면에 보이는 5개를 넘어도 전체 수)와 `gapMinutes`(가장 긴 공백의 분). `--incident`의 공백 설명과 같은 값이고 `--incident`를 켭니다. 시각을 읽을 수 없는 로그에서는 확인할 수 없으므로 종료 코드 1입니다. 수집이 끊긴 로그가 낮은 오류율로 통과하는 것을 막습니다.
+- 입력 품질: `skipped`(요청으로 세지 못해 뺀 줄 수, 경고의 skipped와 같음)와 `skipped%`(요청과 뺀 줄을 합친 입력 줄 중 비율, `3/5`처럼 분자와 분모를 적음). `--from`, `--to`와 필터를 적용하기 전의 입력 전체로 계산하므로 필터로 요청이 줄어도 값이 같습니다. `pruned`는 `--maxkeys`를 넘어 표가 드문 값을 버렸으면 1, 아니면 0입니다(`--maxrows`로 표시 행만 줄인 것과 백분위 표본은 0).
+- 비교의 전후: `before5xx%`, `after5xx%`(비교 앞쪽과 뒤쪽의 5xx 비율)와 `change5xxPoints`(뒤에서 앞을 뺀 퍼센트포인트, 내려갔으면 음수이고 한도도 `-5`처럼 음수로 줄 수 있음). `--compare-at`이나 `--compare-files`가 있어야 하고(없으면 종료 코드 2), 시각이 없어 비교에서 빠진 요청은 이 지표에 들지 않습니다(전체 `5xx%`에는 그대로 듦). 나누지 않고 건수의 곱으로 비교하므로 정확히 10점인 차이는 `> 10`이 거짓입니다. 한쪽에 요청이 없으면 종료 코드 1입니다.
+- 5xx이거나 한도를 넘은 요청: `affected%`는 5xx이거나 응답시간이 `--slo` 한도를 넘은 요청을 한 번씩만 센 비율입니다(둘 다 해당하는 요청도 1건). `--slo`가 있어야 합니다. 응답시간이 없는 5xx는 영향받은 요청으로 세고, 응답시간이 없는 다른 요청은 미관측으로 따로 셉니다. 미관측 요청이 모두 한도를 넘었다고 볼 때와 아니라고 볼 때 판정이 달라지면 종료 코드 1입니다. 이 조건을 주면 한도 결과에 `Affected requests`(5xx만, 한도 초과만, 둘 다, 응답시간 없는 5xx, 미관측)가 나오고 `--trend`에 `Affected`, `Affected %` 열이 붙습니다. 백분위 표본과 무관하게 모든 요청을 셉니다.
+- `--exact-percentile-checks`를 주면 `p50`부터 `p99`까지의 조건을 표본이 아니라 모든 응답시간으로 판정합니다. 응답시간마다 한도보다 작은지와 한도 이하인지를 세고, 목표 순위(백분위 x 관측 수 / 100의 올림)보다 한도 이하인 수가 적으면 한도 초과, 한도보다 작은 수가 적으면 한도와 같음으로 봅니다. 값을 모두 저장하지 않으므로 메모리가 늘지 않고, 응답시간이 `--maxkeys`의 10배보다 많은 로그에서도 줄의 순서에 따라 판정이 달라지지 않습니다. Checks에는 관측 수, 목표 순위, 한도 이하와 미만의 건수가 나오고 표본으로 추정한 값은 따로 적습니다.
+- `--fail-if-trend "5xx% > 5"`는 `--trend`의 구간마다 조건을 봐서 맞는 구간이 있으면 종료 코드 3입니다. `--consecutive N`을 주면 N구간이 연속으로 맞을 때만 참입니다. 지표는 `5xx%`, `4xx%`, `5xx`, `4xx`, `requests`이고 `--trend N`(분)이 있어야 합니다. 다음 구간의 시작이 정확히 한 간격 뒤일 때만 연속으로 세므로, 요청이 없는 구간(필터로 비게 된 구간 포함)과 조건에 맞지 않는 구간에서 끊깁니다. 자정을 넘어도 이어집니다. Checks에 가장 긴 연속 길이와 처음 충족한 범위, 구간별 해당 건수와 요청 수가 나옵니다. 잠깐 흩어진 오류와 이어진 오류를 구별합니다.
+- 필터(`--ip`, `--uri`, `--status`, `--from`, `--to`와 `--method` 등 다른 조건)를 주면 통과한 요청으로 계산합니다(`skipped`, `skipped%`만 예외).
 - 응답시간이 없는 로그의 응답시간 조건, 단위를 모르는 로그에 `ms`나 `s`를 준 조건은 확인할 수 없으므로 종료 코드 1입니다. 형식이 틀린 조건과 모르는 지표, `--server`나 `--interactive`와 함께 쓰는 것은 종료 코드 2입니다.
 
 ### 읽을 수 있는 로그 예
@@ -382,7 +427,11 @@ https 2026-12-01T01:00:01.123456Z app/my-lb/50dc6c495c0c9188 203.0.113.1:45671 1
 | 응답시간 | `request_time`, `duration`, `upstream_response_time`, `response_time`, `latency`, `elapsed`, `request_duration`, `duration_ms`, `latency_ms`, `elapsed_ms`, `response_time_ms`, `took`. 키 이름이 `ms`로 끝나면 ms, 그 밖에는 적힌 그대로. 지수 표기(`1e3`, `1E+2`, `2.5e1`)도 같은 값으로 읽음 |
 | User-Agent | `http_user_agent`, `user_agent`, `userAgent`, `agent`, `ua` |
 
-- JSON lines에서 응답 코드 키나 요청(`request`나 URI) 키를 찾지 못하면, 로그에 있는 키 이름을 보여 주고 종료 코드 1로 끝납니다. JSON이 아닌 줄이나 깨진 줄은 응답 코드 없는 줄처럼 요청 수에서 빼고 경고합니다. 객체 뒤에 다른 내용이 붙은 줄(` garbage`, 한 줄에 객체 두 개)도 깨진 줄입니다. 객체 뒤의 공백은 괜찮습니다. 객체 안도 쓰지 않는 키까지 JSON 문법으로 검사해, 따옴표 없는 단어(`oops`), `01` 같은 숫자, 쉼표나 괄호가 틀린 배열(`[1 2]`, `[1,]`, `[1,2}`), 문자열 안의 원시 탭 같은 제어 문자, 모르는 이스케이프(`\q`), `\u` 뒤가 ASCII 16진수 네 자리가 아닌 이스케이프(`\u+061`, `\u-001`, 전각 숫자)가 있으면 깨진 줄입니다. 따옴표 없는 `-`는 예외로 받아 값이 없는 것으로 봅니다(nginx에서 `$upstream_response_time`을 따옴표 없이 쓰면 나옴). 문자열의 이스케이프(`\"`, `\\`, `\/`, `\u00e9`, nginx의 `\x22`)를 풉니다. nginx의 `\x`는 뒤가 ASCII 16진수 두 자리일 때만 풀고, 아니면(`\x+1`) 글자 그대로 둡니다. 한 객체에 같은 키가 여러 번 나오면 값의 종류와 관계없이 마지막 값을 씁니다. `"status": 500, "status": null`이나 `"status": 500, "status": {}`은 상태가 없는 줄이고, 중첩 객체를 다시 쓰면(`"edge": {"status": 500}, "edge": null`) 앞 객체 안의 값을 모두 버립니다. 이름에 점이 든 키(`"edge.status"`)는 중첩 객체와 따로 다룹니다. 배열과 객체의 중첩 깊이에는 상한이 없습니다. 쓰지 않는 메타데이터가 수천 단계로 중첩된 줄도 JVM 스택 크기와 관계없이 다른 줄처럼 읽고, 깨졌으면 그 줄만 뺍니다.
+- `--json-key 항목=키`로 JSON lines의 항목을 읽을 키를 전체 경로로 정합니다(`--json-key status=upstream.status`, `--json-key duration=duration_ms`, 여러 번 가능). 항목은 `ip`, `time`, `request`, `method`, `uri`, `query`, `protocol`, `status`, `bytes`, `duration`, `agent`, `referer`입니다. 정한 항목은 다른 별칭이나 끝 이름이 같은 다른 키로 대신 읽지 않으므로, 수집기가 키 순서를 바꿔도 같은 계층의 응답 코드와 응답시간을 읽습니다. 정하지 않은 항목은 전처럼 자동으로 찾습니다. 읽은 줄 어디에도 그 키가 없으면 확인할 매핑과 로그의 키를 알리고 종료 코드 1로 끝납니다. 자동 판별에서 끝 이름이 같은 중첩 키가 여럿이면(`edge.status`, `upstream.status`) 고른 키 옆에 다른 후보를 적습니다. 응답시간 단위는 키 이름이 `ms`로 끝나면 밀리초입니다. 정한 키는 화면, HTML, JSON(`jsonInput.keys`)에 남고 `--incident`의 재현 명령에도 붙습니다.
+- `--json-array first|last|max|sum|N`: 응답시간이 JSON 배열인 로그(`"duration_ms":[100,1000]`)에서 요청마다 한 값을 고릅니다. 첫 값, 마지막 값, 최댓값, 합, 또는 0부터 세는 N번째입니다. 한 줄은 계속 요청 한 건이고 요청 수와 응답 코드의 분모는 늘지 않습니다. 객체 배열은 `--json-key 'duration=attempts[].duration_ms'`로 원소 안의 키를 정합니다(이때 `--json-array`가 있어야 함). 빈 배열, 없는 원소, 숫자가 아닌 값, null은 그 요청의 응답시간을 빼고 건수를 알립니다. `max`와 `sum`은 숫자가 아닌 원소가 하나라도 있으면 그 요청을 뺍니다. 원소에 적힌 `ms`(`["100ms"]`)는 스칼라 `"100ms"`와 같이 밀리초로 읽고, `max`와 `sum`은 `ms`가 붙은 원소와 안 붙은 원소가 섞인 배열을 합치거나 비교하지 않고 그 수를 따로 알립니다(JSON `jsonInput.array.mixedUnits`). 옵션이 없으면 전처럼 배열은 응답시간으로 읽지 않습니다.
+- `--timestamp-unit s|ms|us|ns`: 숫자로 적힌 시각을 그 단위의 Unix 시각으로 읽습니다(기본 `auto`는 전처럼 초와 밀리초만). 마이크로초와 나노초 epoch를 다른 도구로 바꾸지 않고 추이, 비교, 장애 분석에 씁니다. 십진수로 계산하므로 19자리 정수도 정밀도를 잃지 않고, 밀리초 아래는 버립니다(다음 초로 올리지 않음). 시각은 UTC로 표시합니다. ISO 문자열은 그대로 읽습니다. 그 단위로 1990년부터 2100년 사이가 아닌 값은 시각 없음으로 세어 건수를 알립니다(단위가 섞인 로그는 단위별로 나눠야 함).
+- `--json-protocol version`: 프로토콜 키에 버전만 적힌 로그(`"http_version":"1.1"`)에서 `1.0`, `1.1`, `2`(`2.0`), `3`(`3.0`)을 `HTTP/1.0`, `HTTP/1.1`, `HTTP/2.0`, `HTTP/3.0`으로 셉니다. 이미 `HTTP/`로 시작하는 값은 그대로 둡니다. 모르는 값과 값 없음(`-`, 빈 값)은 건수를 따로 알리고 다른 프로토콜로 채우지 않으며, 그 요청의 응답 코드와 응답시간은 그대로 셉니다. 기본(`raw`)은 전과 같습니다.
+- JSON lines에서 응답 코드 키나 요청(`request`나 URI) 키를 찾지 못하면, 로그에 있는 키 이름을 보여 주고 종료 코드 1로 끝납니다. JSON이 아닌 줄이나 깨진 줄은 응답 코드 없는 줄처럼 요청 수에서 빼고 경고합니다. 객체 뒤에 다른 내용이 붙은 줄(` garbage`, 한 줄에 객체 두 개)도 깨진 줄입니다. 객체 뒤의 공백은 괜찮습니다. 객체 안도 쓰지 않는 키까지 JSON 문법으로 검사해, 따옴표 없는 단어(`oops`), `01` 같은 숫자, 쉼표나 괄호가 틀린 배열(`[1 2]`, `[1,]`, `[1,2}`), 문자열 안의 원시 탭 같은 제어 문자, 모르는 이스케이프(`\q`), `\u` 뒤가 ASCII 16진수 네 자리가 아닌 이스케이프(`\u+061`, `\u-001`, 전각 숫자)가 있으면 깨진 줄입니다. 따옴표 없는 `-`는 예외로 받아 값이 없는 것으로 봅니다(nginx에서 `$upstream_response_time`을 따옴표 없이 쓰면 나옴). 문자열의 이스케이프(`\"`, `\\`, `\/`, `\u00e9`, nginx의 `\x22`)를 풉니다. nginx의 `\x`는 뒤가 ASCII 16진수 두 자리일 때만 풀고, 아니면(`\x+1`) 글자 그대로 둡니다. 바로 이어진 `\x` 바이트는 한 덩어리로 모아 입력 문자셋(`-e`, 없으면 Java의 기본 문자셋)으로 읽으므로 `/\xED\x95\x9C`는 `/한`과 같은 URI로 세고 `--uri /한`으로 고릅니다. 그 문자셋의 문자가 아닌 바이트열(잘린 바이트, 일반 문자로 끊긴 바이트)은 바이트마다 한 글자로 둡니다. 이렇게 남은 묶음이 있으면 파일별로 묶음 수와 줄 수, 첫 줄 번호, 적용한 문자셋을 원문 없이 `Setting`의 `byte escapes in ...` 한 줄과 HTML, JSON `input.escapeErrors`(`file`, `charset`, `runs`, `lines`, `firstLine`, `uriLines`, `kept`)에 적습니다. 분석한 줄의 모든 키 이름과 문자열 값(쓰지 않는 키, 배열 안의 문자열 포함)을 세고, 그 가운데 URI를 뽑은 값(URI 키, URI 키가 없을 때의 `request`, 쿼리 키)에 있는 줄 수를 `uriLines`로 따로 셉니다. 진단은 `uriLines`가 0이면 URI와 `--uri`에는 영향이 없다고 말하고, 1 이상일 때만 그 줄의 URI가 따로 세어진다고 말합니다. 같은 키를 다시 써서 마지막 값이 정상이면 URI 줄로 세지 않습니다. 깨진 줄은 세지 않으며, 형식 판별과 `--incident`의 다시 읽기에서 두 번 세지 않습니다. 집계와 종료 코드는 그대로이고 `--decode-errors strict`도 이 경우에는 멈추지 않습니다(파일의 바이트가 아니라 JSON 문자열 안의 이스케이프이기 때문). 다른 유효한 문자로 읽히는 잘못된 문자셋(예: ISO-8859-1)은 이 진단으로 알 수 없습니다. 한 객체에 같은 키가 여러 번 나오면 값의 종류와 관계없이 마지막 값을 씁니다. `"status": 500, "status": null`이나 `"status": 500, "status": {}`은 상태가 없는 줄이고, 중첩 객체를 다시 쓰면(`"edge": {"status": 500}, "edge": null`) 앞 객체 안의 값을 모두 버립니다. 이름에 점이 든 키(`"edge.status"`)는 중첩 객체와 따로 다룹니다. 배열과 객체의 중첩 깊이에는 상한이 없습니다. 쓰지 않는 메타데이터가 수천 단계로 중첩된 줄도 JVM 스택 크기와 관계없이 다른 줄처럼 읽고, 깨졌으면 그 줄만 뺍니다.
 
 ### 웹으로 보기
 
@@ -406,6 +455,15 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | `--from`, `--to` | 이 로그 시각 범위만 분석 (`yyyy-MM-dd[ HH:mm[:ss]]`, 양 끝 포함) |
 | `--html` | 결과를 HTML 파일로 저장 |
 | `--json` | 결과를 JSON 파일로 저장 (키는 아래 "JSON 출력") |
+| `--report-summary` | 보고서별 저장 결과(`saved`, `failed`, `notTried`)와 실행 식별자를 JSON 파일로 저장. `--html`이나 `--json`과 함께 |
+| `--json-key` | JSON lines의 항목을 읽을 키를 전체 경로로 지정: `status=upstream.status`. 여러 번 가능 |
+| `--json-array` | 배열인 응답시간에서 고를 값: `first`, `last`, `max`, `sum`, 인덱스 |
+| `--timestamp-unit` | 숫자 시각의 단위: `auto`(기본), `s`, `ms`, `us`, `ns` |
+| `--json-protocol` | `raw`(기본)나 `version`(버전만 적힌 프로토콜 키) |
+| `--trend-status` | 추이에 구간별로 함께 셀 응답 코드나 분류 (`404,429,5xx`) |
+| `--trend-empty` | `show`(요청 없는 구간도 행으로), `range`(`--from`부터 `--to`까지 채움), `hide`(기본) |
+| `--trend-target-rows`, `--trend-auto-basis` | `--trend auto`의 목표 행 수(기본 60)와 기준(`span` 기본, `occupied`는 요청이 있는 구간 수) |
+| `--trend-sample`, `--trend-p95` | 추이 p95에 보관할 응답시간의 최대 수, `off`면 보관하지 않음 |
 | `--trend` | N분 단위의 요청 수, 4xx, 5xx, 5xx 비율, 응답시간 p95 추이. N은 하루를 나누는 분(1, 5, 10, 15, 30, 60 등)이나 `auto` |
 | `--slo` | 응답시간이 이 한도(`500ms`, `0.5s`, 단위 없는 숫자, 뒤에 `:99`로 목표 비율) 이하인 요청의 비율을 전체, URI별, `--trend` 구간별로 표시하고, 한도 초과의 공통점(Findings)을 알려 줌 (위 "응답시간 한도와 분포") |
 | `--latency` | 응답시간의 구간별 분포와 가장 느린 개별 요청(원본 파일과 줄 번호)을 표시 |
@@ -414,9 +472,39 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | `--ip` | 이 클라이언트 IP의 요청만 분석. `.`이나 `:`로 끝나면 접두어 |
 | `--uri` | URI가 이 값으로 시작하는 요청만 분석. `*`로 시작하면 포함 검색 |
 | `--status` | 이 응답 코드(`404`)나 분류(`5xx`)의 요청만 분석 |
+| `--method` | 메서드가 정확히 이 값인 요청만 분석 |
+| `--duration-min`, `--duration-max` | 응답시간이 이 값 이상, 이하인 요청만 분석(`100ms`, `0.5s`, 단위 없는 수) |
+| `--reference-offset` | 시각을 보여 주고 비교하는 기준 UTC 오프셋(`+09:00`, `-0500`, `Z`). 기본은 첫 요청의 오프셋 |
+| `--duration-unit` | `ms`: 단위를 아는 응답시간을 ms로 환산. `logged`(기본): 적힌 대로 |
+| `--ip-normalize` | `address`: IPv6 클라이언트를 128비트 주소로 셈. `address-v4`: IPv4 매핑 주소도 IPv4로. `raw`(기본) |
+| `--static-ext`, `--static-ext-add` | 정적 요청으로 볼 확장자 목록을 바꾸거나 기본 목록에 더함 |
+| `--peaks` | `off`: 초당, 분당 피크를 세지 않음. `on`(기본) |
+| `--referer-group`, `--referer-keep-query` | `--incident`의 깨진 링크 Referer를 `page`(scheme, host, path) 기준으로 묶고, 남길 쿼리 키를 지정. 기본 `url` |
+| `--slo-uri-min` | `--slo LIMIT:TARGET`과 함께: 응답시간이 N개 이상인 URI 중 목표 미달인 것을 표로 |
+| `--latency-summary` | 응답시간 요약과 분포만 출력(파일, URI, 클라이언트, 필터, 개별 요청 없음) |
+| `--decode-errors` | `strict`: 문자셋으로 풀 수 없는 바이트가 있으면 종료 코드 1. `replace`(기본): U+FFFD로 읽고 알림 |
+| `--gzip-trailing` | `reject`: gzip 마지막 멤버 뒤에 멤버가 아닌 자료가 있으면 종료 코드 1. `ignore`(기본): 빼고 알림 |
+| `--input-check` | `content`: 분석 중 입력이 바뀌면(크기, 시각, 읽기별 내용) 종료 코드 1. `warn`(기본): 경고 |
+| `--input-snapshot` | 입력 파일을 임시 파일로 복사해 그 사본을 읽음 |
+| `--input-errors` | `skip-file`: 읽지 못하는 파일을 통째로 빼고 나머지를 분석(종료 코드는 1). `stop`(기본) |
+| `--deduplicate-inputs` | 같은 경로를 여러 번 준 입력을 한 번만 읽음 |
+| `--security-baseline` | `--security`의 첫 화면 크기 기준을 얻는 범위. `time`(기본, 시간 범위의 모든 요청)이나 `ip`(IP 필터도 적용) |
+| `--security-kind` | `--security`의 유형(`env`, `git`, `credential`, `metadata`, `traversal`, `wordpress`)에 해당하는 요청만 분석. 여러 번 가능 |
+| `--uri-group` | 비교와 장애 분석의 URI 묶음 방식: `auto`(기본, 숫자와 긴 16진수 id를 `*`로)나 `path`(쿼리만 뗀 경로 그대로) |
+| `--uri-group-match` | URI 묶음이 정확히 이 값인 요청만 분석 |
+| `--ip-address`, `--ip-cidr` | 주소 값이나 대역으로 고른 클라이언트의 요청만 분석. 여러 번 가능 |
+| `--ip-source` | 주소 목록에서 IP 필터가 볼 주소: `any`(기본), `first`, `last` |
 | `--incident` | 404, 429, 5xx, 느린 응답이 기준보다 두드러지게 많은 구간과 그 경로, 볼 원본 줄, 재현 명령, 관측 공백, 404 경로의 Referer를 결과 맨 앞의 Incident Summary와 Incident Analysis에 표시 (위 "장애 구간 찾기") |
 | `--interactive` | 보고서를 출력한 뒤 `--incident`의 구간, 경로, 예시 줄을 번호로 탐색합니다(`b` 뒤로, `c` 재현 명령, `l` 볼 줄, `h` 도움말, `q` 종료). `--incident`도 켜지며 표준 입력 로그(`-`), `--server`, 파일 없음과는 쓸 수 없습니다 |
 | `--fail-if` | 이 조건(`"5xx% > 1"`, `"p95 > 500ms"` 등)이 참이면 결과를 다 쓴 뒤 종료 코드 3. 여러 번 줄 수 있음 (위 "조건으로 실패 처리") |
+| `--fail-if-trend` | `--trend` 구간마다 보는 조건(`"5xx% > 5"`). 맞는 구간이 있으면 종료 코드 3. 여러 번 줄 수 있음 |
+| `--consecutive` | `--fail-if-trend`의 조건이 이 수만큼 연속한 구간에서 맞을 때만 참 (기본 1) |
+| `--exact-percentile-checks` | `--fail-if`의 백분위 조건을 표본이 아니라 모든 응답시간으로 판정 |
+| `--incident-interval` | `--incident`의 구간 길이(분). `--trend`와 무관하게 고정. 주면 `--incident`도 켜집니다 |
+| `--baseline-scope` | `all`(기본)이나 `past`(각 구간을 그보다 앞선 요청하고만 비교) |
+| `--change-max-gap` | 요청 없는 시간이 이 분을 넘으면 변화 시점 분석을 거기서 나눔 |
+| `--incident-slow` | 느린 응답의 기준: `p95`(기본)나 `slo`(`--slo` 한도 초과) |
+| `--incident-detail` | 상세로 볼 구간의 종류: `404`, `429`, `5xx`, `slow` |
 | `--baseline` | `--incident`의 기준: `previous`(직전 60분, 기본), `day`(다른 날의 같은 시간), `weekday`(다른 주의 같은 요일과 시간). 주면 `--incident`도 켜집니다 |
 | `--security` | .env 파일, .git 디렉터리, 자격 증명 파일, 디렉터리 메타데이터, 경로 탐색(`../`), WordPress 로그인 경로 요청을 찾아 Security Findings에 표시 |
 | `-s`, `--server` | 결과를 HTML로 제공 |
@@ -452,6 +540,13 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 - Client: OS, 브라우저, 봇 (User-Agent가 있는 경우)
 - Response Bytes: 합계, 평균, 최소, 최대 (센 크기가 하나라도 있는 경우. 센 크기가 모두 0이면 네 값을 0으로 적고, 304 응답의 0은 `-0`, `00`처럼 써도 세지 않습니다). 0부터 9223372036854775807까지의 정수만 크기로 세고, 음수나 그보다 큰 크기는 그 크기만 빼고(줄의 다른 칸은 그대로 셈) 수와 첫 줄의 파일과 줄 번호를 경고합니다. 합계가 이 범위를 넘으면 정확한 큰 정수로 적습니다.
 - Duration: 합계, 평균, 최소, 최대, p50/p90/p95/p99, 총 시간과 평균 시간 기준의 느린 URI 순위 (응답시간 칸이 있는 경우). 형식이 다른 파일의 단위가 섞이면 Unit에 `mixed, not converted`로 표시합니다. 1e100보다 큰 응답시간(무한대로 읽히는 값 포함)은 세지 않고 수와 첫 줄을 경고하므로, 합계와 평균이 무한대가 되어 조건을 잘못 판정하지 않습니다. 큰 정수 값은 9223372036854775807에서 자르지 않고 그대로 적습니다.
+- 관측 범위: 응답시간, 크기, User-Agent를 일부 요청에서만 읽었으면 Duration의 `Response times`, Response Bytes의 `Sizes counted`, Client의 `User-Agent` 줄에 읽은 수와 대상 요청 수, 비율, 읽지 못한 이유별 수(값 없음: 키 없음, null, 빈 값, `-` / 잘못된 값 / 크기는 304의 0 / 칸을 찾지 못한 파일의 요청)를 적습니다(JSON `duration.observed`, `bytes.observed`, `userAgent`). 모두 읽었으면 줄이 없습니다. 값이 하나도 없어 요약이 없을 때도 이 줄은 남습니다. JSON lines에서 키가 처음 본 줄의 과반에 없어 고르지 않았으면 본 줄 수와 `--json-key`로 읽는 방법을 알리고, 그 수를 전체 누락 수처럼 적지 않습니다. 칸이 아예 없는 로그는 Time Summary의 `Not in this log`(JSON `time.notInLog`)에 response time, size, User-Agent 중 없는 것을 한 줄로 적습니다. User-Agent 줄은 읽은 값 중 브라우저를 알 수 없는(Unknown) 수도 적고, 원문 User-Agent는 싣지 않습니다. 응답시간 조건(`avg`, `p95` 등)의 Checks에는 일부만 읽었을 때 "from the 4 of 8 requests that have a response time"이 붙습니다(JSON `detail.observed`, `detail.requests`).
+- 입력 무결성: 로그의 문자셋으로 풀 수 없는 바이트는 U+FFFD로 읽고, 파일별로 그 수와 줄 수, 첫 줄 번호를 원문 없이 `Setting`(JSON `input.decodeErrors`)에 적습니다. 유효하게 인코딩된 U+FFFD는 오류가 아닙니다. `--decode-errors strict`는 이런 입력에서 종료 코드 1로 멈추고 보고서를 쓰지 않습니다. gzip 파일은 멤버마다 CRC와 크기를 확인하고 이어진 멤버를 모두 읽습니다. 마지막 멤버 뒤에 gzip 멤버가 아닌 자료가 남으면(20바이트보다 짧은 나머지 포함) 빼고 읽은 뒤 멤버 수와 바이트 수를 알리고(JSON `input.gzipTrailing`), `--gzip-trailing reject`는 종료 코드 1로 멈춥니다. 0으로만 된 패딩은 허용하고, 잘린 멤버와 CRC 오류는 전처럼 오류입니다. 표준 입력도 같습니다.
+- 입력 변경: 읽는 동안 파일의 크기나 수정 시각이 바뀌면 경고하고 `Setting`(JSON `input.changed`)에 적습니다. `--input-check content`는 이때 종료 코드 1로 멈추고 보고서를 쓰지 않으며, 크기와 시각이 같아도 읽을 때마다(형식 판별, 분석, `--incident`의 다시 읽기) 내용의 지문(CRC-32와 길이, 보고서에는 싣지 않음)이 다르면 멈춥니다. `--input-snapshot`은 파일을 먼저 임시 파일로 복사해 모든 단계에서 그 사본을 읽습니다. 사본은 입력 크기만큼 임시 폴더를 쓰고 끝날 때 지웁니다. 표준 입력은 해당하지 않습니다.
+- 손상 파일 제외: 기본은 읽지 못하는 파일에서 멈춥니다. `--input-errors skip-file`은 먼저 파일마다 끝까지 읽어 보고, 실패한 파일(gzip CRC, 잘림, 엄격 옵션 위반)은 통째로 빼고 나머지만 분석합니다. 실패한 파일의 앞부분 요청은 결과에 섞이지 않습니다. 화면과 HTML의 `Setting : INCOMPLETE ANALYSIS`, JSON `input`(`incomplete`, `excluded`의 파일과 오류)에 남기고, 보고서를 쓴 뒤 종료 코드 1로 끝납니다(`--fail-if`가 참이어도 1). 모든 파일이 실패하거나 `--compare-files`의 앞 파일이 빠지면 바로 멈춥니다. 없는 파일과 표준 입력은 제외 대상이 아닙니다. `--input-snapshot`과 함께 쓰면 열거나 읽을 수 없어(읽기 권한 없음 등) 사본을 만들지 못한 파일도 같은 방식으로 빼고 나머지 사본을 분석합니다. 사본을 쓸 수 없는 경우(임시 폴더 없음, 공간 부족)는 입력의 문제가 아니므로 `cannot write the copy of the input`을 알리고 종료 코드 1로 멈춥니다.
+- 같은 입력: 같은 경로(링크와 상대 경로를 푼 뒤)를 두 번 주면 경고하고 `Setting`(JSON `inputs`)에 적습니다. 기본은 전처럼 두 번 읽고, `--deduplicate-inputs`는 처음 것만 읽습니다. `--compare-files`의 앞 파일이 뒤에도 있으면 따로 알리고, 중복을 빼면 비교할 파일이 남지 않을 때는 종료 코드 2입니다. 하드 링크나 복사본은 찾지 않습니다.
+- 표의 범위: 건수 표와 느린 URI 표는 행 제한(`-mr`)으로 숨긴 값이 있으면 표 아래 `Shown`에 보인 수, 보관한 수, 숨긴 값의 수와 그 건수 합을 적습니다. 숨긴 값은 `-mr`를 키우면 다시 볼 수 있습니다. `--maxkeys`로 드문 값을 버린 표는 `Kept`에 남은 수만 적고, 로그의 원래 고유 값 수와 버린 값의 건수는 알 수 없다고 알립니다. JSON은 표마다 `range`(`keptKeys`, `shown`, `hiddenKeys`, `hiddenCount`, `keysDropped`)를 항상 씁니다. 비교의 URI 표는 변화를 움직인 묶음만 싣는다는 것과 전체 묶음 수를, 추이는 행 제한을 받지 않습니다.
+- Input Files: 입력이 둘 이상이면 Time Summary 아래에 입력 순서대로 파일, 형식(text, JSON lines, W3C extended, AWS ALB, 옆 파일의 칸을 빌렸는지), 읽은 줄 수, 요청이 아닌 줄, `--from`, `--to` 밖이라 뺀 줄, 나머지 필터로 뺀 요청, 선택한 요청 수를 적습니다(JSON 표 `input.files`). 표준 입력은 `standard input`입니다. 시간 범위 밖의 줄은 요청으로 읽히는지와 관계없이 시간 제외로 세고, 선택 수의 합은 전체 요청 수와 같습니다. 형식을 판별한 표본이 아니라 전체를 읽어 센 값입니다.
 - Comparison: 두 구간의 요청 수와 5xx 비율, 변화와 95% 범위, URI 자체의 변화와 요청 구성 변화, 변화에 크게 기여한 URI 표 (`--compare-at`이나 `--compare-files`를 준 경우)
 - Incident Analysis: 구간 판정 기준, 두드러진 구간 표, 구간마다 기준과 초과 실패 건수, 경로별 기여, 몰린 다른 칸의 값 표, 가린 예시 줄, 변화 시점 표와 명령, 관측 공백 표, 404 경로별 Referer 표 (`--incident`를 준 경우)
 - Security Findings: 유형별 요청 수, 상태별 건수, 출처 IP, 확인할 사항 (`--security`를 준 경우)
@@ -459,13 +554,20 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 ### JSON 출력
 
+`--latency-summary`는 응답시간 요약만 씁니다: 요청 수, 응답시간 수, 단위, 합계와 평균, 최소, 최대, 백분위, `--slo` 결과, 구간별 건수와 누적 비율(JSON `summary.latencySummary`와 표 `duration.distribution`). 파일 이름, URI, 클라이언트, 필터, 줄 번호, 개별 요청은 화면, HTML, JSON 어디에도 쓰지 않으므로 그대로 공유할 수 있습니다. 필터는 적용하되 적지 않고, 입력에 대한 경고는 건수만 적습니다. `--incident`, `--security`, 비교, `--trend`, `--slo-uri-min`, `--interactive`, `--server`와는 함께 쓸 수 없습니다. 오류로 끝날 때의 메시지에는 파일 이름이 있을 수 있습니다.
+
+`--slo 500ms:99 --slo-uri-min 10`은 전체가 목표를 지켜도 자기 응답시간만으로는 목표에 못 미치는 URI를 찾습니다. 응답시간이 N개 이상인 URI마다 목표가 허용하는 초과 건수(내림)와 실제 초과를 비교해, 목표에서 먼 순서로 "URIs below the Target" 표(JSON 표 `slo.urisBelowTarget`, 요약 `sloByUri`)에 적고 행 제한은 마지막에 적용합니다. N개보다 적어 판정하지 않은 URI 수도 적습니다. `--maxkeys`로 URI를 버렸으면 불완전하다고 알립니다.
+
+보고서를 저장하는 실행은 실행 식별자(`Run id`, 16자리 16진수)를 한 번 만들어 화면, HTML, JSON(`runId`)에 같이 적습니다. 로그나 옵션에서 만든 값이 아니고, 같은 실행의 보고서끼리 짝을 맞추는 데만 씁니다. 두 보고서를 함께 저장하면 끝에 `Reports (run id ...) : html saved (...), json failed (...)`처럼 저장 결과를 적습니다. 앞의 보고서를 쓰지 못하면 뒤의 것은 시도하지 않고(`not tried`) 종료 코드 1로 끝나며, 쓰지 못한 기존 파일은 내용과 이전 식별자를 그대로 둡니다. `--report-summary FILE`은 같은 결과를 `{"runId": ..., "reports": [{"type", "path", "result"}]}`로 저장하고, 이 파일을 쓰지 못해도 종료 코드 1입니다.
+
 `--json`은 같은 내용을 고정된 키로 씁니다. 키는 화면 문구나 단위에 따라 바뀌지 않고, 숫자는 JSON 숫자로 씁니다. 값이 없으면(`-`) `null`입니다. v1.1.14에서 키가 바뀌었습니다(아래 "v1.1.13 이전과 다른 점").
 
 ```json
 {
-  "aloft": "1.1.34",
+  "aloft": "1.1.35",
   "files": ["access.log"],
   "filter": {"ip": null, "uri": "/api/", "status": "5xx"},
+  "settings": {"from": null, "to": null, "endsIncluded": true, "baseOffset": "+09:00", "baseOffsetSource": "firstRequest", "staticExtensions": ["html", "js", "css", "jpg", "gif", "png", "ico", "swf", "xml"], "staticExtensionsDefault": true, "charset": null},
   "maxKeysReached": 100000,
   "totalLines": 7,
   "perUnit": "second",
@@ -499,7 +601,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 ```
 
 - `incident`는 `--incident`를 줬을 때만 `summary` 앞에 들어갑니다(아래 표). 다른 키는 `--incident`가 있어도 같습니다.
-- `filter`는 필터를 줬을 때만, `skippedLines`는 응답 코드가 없어 뺀 줄(경고의 skipped와 같은 수)이 있을 때만, `maxKeysReached`는 드문 값을 버렸을 때만, `summary.comparison`의 `uriGroupLimit`과 `otherUriRequests`는 비교의 URI 묶음이 `--maxkeys`를 넘었을 때만, `percentileSample`은 백분위수를 표본으로 추정했을 때만 들어갑니다. `summary`의 `bytes`, `duration`, `comparison`, `security`, `checks`는 그 결과가 있을 때만 들어갑니다.
+- `filter`는 필터를 줬을 때만(`ip`, `uri`, `status`는 항상, `method`, `durationMin`, `durationMax`, `withoutDuration`(다른 조건은 모두 통과했지만 응답시간이 없어 빠진 요청 수), `securityKinds`, `uriGroup`, `ipAddresses`, `ipSource`는 준 것만), 맨 위의 `uriGroup`은 `--uri-group path`일 때만, `jsonInput`(`keys`, `array`, `timestamp`, `protocol`)은 `--json-key`, `--json-array`, `--timestamp-unit`, `--json-protocol`을 줬을 때만, `skippedLines`는 응답 코드가 없어 뺀 줄(경고의 skipped와 같은 수)이 있을 때만, `maxKeysReached`는 드문 값을 버렸을 때만, `summary.comparison`의 `uriGroupLimit`과 `otherUriRequests`는 비교의 URI 묶음이 `--maxkeys`를 넘었을 때만, `percentileSample`은 백분위수를 표본으로 추정했을 때만 들어갑니다. `summary`의 `bytes`, `duration`, `comparison`, `security`, `checks`는 그 결과가 있을 때만 들어갑니다.
 - `perUnit`은 표의 `perUnit` 열의 단위로 `second`, `minute`, `hour` 중 하나입니다(로그 기간과 요청 수에 따라 정해짐). 콘솔의 `Per Secs`/`Per Mins`/`Per Hrs`와 같습니다.
 - `duration.unit`: `ms`, `seconds`(AWS ALB), `asLogged`(로그에 적힌 그대로: Apache `%D`는 마이크로초, `%T`와 nginx `$request_time`은 초), `mixed`(형식이 다른 파일의 단위가 섞임, 환산하지 않음)
 - `time.start`, `time.end`, `peak*.at`은 로그에 적힌 표기 그대로입니다.
@@ -531,7 +633,8 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 | `incident` 키 | 들어가는 값 |
 |---|---|
 | `summary` | 맨 앞 요약의 줄(문자열 배열) |
-| `interval`, `baseline`, `slowThreshold`, `windowsStandingOut` | 구간 길이(분), 기준(`previous`, `day`, `weekday`), 느린 응답 기준(없으면 `null`), 두드러진 구간 수 |
+| `interval`, `intervalSource`, `baseline`, `slowThreshold`, `windowsStandingOut` | 구간 길이(분), 그 출처(`incident-interval`, `trend`, `default`), 기준(`previous`, `day`, `weekday`), 느린 응답 기준(없으면 `null`), 두드러진 구간 수 |
+| `baselineScope`, `windowsNotJudged`, `slow`, `detail`, `changeMaxGap`, `requiresStdin` | 해당 옵션을 줬을 때만: `--baseline-scope past`와 판정을 보류한 구간 수, `--incident-slow slo`의 `basis`, `limit`, `unit`, `operator`, `withoutDuration`(또는 `reason`), `--incident-detail`의 `kind`, `windowsStandingOut`, `shown`, `--change-max-gap`의 값, 표준 입력을 다시 줘야 하면 `true` |
 | `windows` | 구간마다 객체 하나(초과 실패 건수 순, 5개까지): `kind`(`404`, `429`, `5xx`, `slow`), `start`, `end`, `startedAt`, `requests`, `failures`, `percent`, `baseline`(`type`: `previous`, `day`, `weekday`, `whole`, `from`과 `to`(`previous`일 때), `requests`, `failures`, `percent`), `expected`, `excess`, `concentratedOn`(`path`, `paths`, `failures` 또는 `null`), `clients`(`distinct`, `moreThan`, `top`: `moreThan`이 `true`면 하한, `noAddress`: 주소 없는 실패 수), `rarePaths`(`paths`, `failures`), `paths`(`path`, `failures`, `requests`, `baselinePercent`, `excess`, `byRate`, `byMix`), `columns`(`column`, `value`, `failures`, `failureShare`, `baselineShare`, `baselineOf`: `requests`나 `failures`, `percent`, `baselinePercent`), `together`(`path`, `column`, `value`, `failures` 또는 `null`), `lines`(`file`, `line`, `text`: 가린 줄), `command` |
 | `levelChanges` | 변화 시점마다 객체 하나(시각 순, 10개까지): `kind`, `at`, `before`(`from`, `requests`, `failures`, `percent`), `after`(`to`, `toEndOfLog`, `requests`, `failures`, `percent`), `command` |
 | `gapCount`, `gaps` | 관측 공백 수와 긴 순서 5개: `start`, `end`, `minutes`, `expectedRequests` |
@@ -575,8 +678,8 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 - `--trend`는 응답시간이 있는 로그에서 요청마다 메모리를 조금 더 씁니다.
 - `--incident`는 로그를 두 번 읽으므로 시간이 더 걸립니다(NASA 로그 189만 줄, 힙 64MB에서 27초가 40초). 두드러진 구간의 판정은 요청이 서로 독립이라고 본 통계 기준이라, 한 클라이언트가 몰아서 보낸 요청도 구간으로 잡힙니다(`Clients`로 구분). 예시 줄의 가리기는 정해진 값(주소, 사용자 이름, 쿼리 값)만 가리므로, 경로나 쿠키, 헤더에 든 개인정보는 남을 수 있습니다. 시각을 읽지 못하는 로그에서는 깨진 링크만 볼 수 있습니다.
 - `Other columns`는 칸마다 실패가 가장 많은 값 하나만 봅니다. 두 값이 실패를 반씩 나눈 경우나, 두 칸의 조합(예: 특정 대역의 특정 User-Agent)에만 몰린 경우는 따로 찾지 않습니다. 칸마다 값은 2000개까지 세고 나머지는 `(other values)`로 묶습니다. 두 번째 읽기에서 칸 값을 더 세므로 `--incident`의 실행 시간이 7% 정도 늘었습니다.
-- 변화 시점은 양쪽이 60분 이상(구간 4개 이상)이어야 하고, 기준이 엄격하므로 작은 변화(2배 미만)나 요청이 적은 로그의 변화는 잡지 않습니다. 요청이 없는 구간은 건너뛰고 이어 붙여 계산합니다. 요청 수 자체의 변화는 보지 않습니다.
-- `--fail-if`는 결과 전체에 대한 조건만 봅니다. 구간별 조건(예: 어느 5분이라도 5xx가 5%를 넘으면)은 `incidents`나 `changes`로 대신합니다.
+- 변화 시점은 양쪽이 60분 이상(구간 4개 이상)이어야 하고, 기준이 엄격하므로 작은 변화(2배 미만)나 요청이 적은 로그의 변화는 잡지 않습니다. 요청이 없는 구간은 건너뛰고 이어 붙여 계산합니다. `--change-max-gap N`을 주면 요청 없는 시간이 N분을 넘는 곳에서 나눠 양쪽을 따로 분석하고 서로를 변화의 앞뒤로 잇지 않습니다(`0`이면 빈 구간이 하나라도 있으면 나눔). 이때 변화마다 앞뒤의 관측 구간 수와 관측한 분, 빈 분을 적습니다(JSON `observedWindows`, `observedMinutes`, `emptyMinutes`). 요청 수 자체의 변화는 보지 않습니다.
+- `--fail-if`는 결과 전체에 대한 조건만 봅니다. 구간별 조건(예: 어느 5분이라도 5xx가 5%를 넘으면)은 `--fail-if-trend`나 `incidents`, `changes`로 봅니다. `--fail-if-trend`의 지표는 요청 수와 4xx, 5xx의 건수와 비율뿐입니다.
 - 두 구간 비교의 95% 범위는 요청이 서로 독립이라고 보고 계산합니다. 장애 때는 오류가 몰려 나오므로 실제 불확실성은 더 큽니다. 비교 대상은 5xx 비율뿐이고 응답시간은 비교하지 않습니다.
 - 상시 로그 수집, 대시보드, 실시간 모니터링은 지원하지 않습니다.
 - 내장 HTTP 서버에는 인증 기능이 없습니다. `-fi`를 사용하면 로그의 공인 IP 주소가 외부 서비스로 전송됩니다.
@@ -585,6 +688,7 @@ java -jar aloft.jar -f /var/log/httpd/access_log -s -p 8080
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| v1.1.35 | 2026-12-31 | 입력: 디코딩 오류 진단과 `--decode-errors`, JSON `\x` 바이트 이스케이프의 문자 복원과 복원 실패 진단, gzip 꼬리 자료 진단과 `--gzip-trailing`, 입력 변경 감지와 `--input-check`, `--input-snapshot`, 손상 파일 제외 `--input-errors skip-file`, 중복 입력 경고와 `--deduplicate-inputs`, `--reference-offset`, `--duration-unit ms`, `--peaks off`. 그 밖: `--referer-group page`, `--static-ext`, `--ip-normalize`, `--latency-summary`, `--slo-uri-min`. 진단: 응답시간, 크기, User-Agent의 관측 범위와 읽지 못한 이유, 표마다 행 제한과 키 제거 구분(`range`), 입력 파일별 진단 표, 분석 설정(`settings`), URI 필터의 공백과 큰따옴표 안내, 보안 첫 화면 기준의 범위와 `--security-baseline`, 실행 식별자와 `--report-summary`. 비교: 양쪽 공통과 한쪽에만 있는 URI 묶음의 비중, 전후 응답시간의 평균과 p95 변화, 파일 비교의 시간 범위와 겹침, 역전 안내. JSON lines: `--json-key`로 읽을 키 지정, `--json-array`로 배열 응답시간 선택, `--timestamp-unit`으로 마이크로초와 나노초 시각, `--json-protocol version`. 추이: `--trend-status`, `--trend-empty`, `--trend-target-rows`, `--trend-auto-basis`, `--trend-sample`, `--trend-p95 off`(큰 로그의 추이 p95는 표본으로 추정하고 알림). `--incident`: `--incident-interval`, `--baseline-scope past`, `--change-max-gap`, `--incident-slow slo`, `--incident-detail`, ALB의 로드 밸런서와 대상 코드 쌍, 표준 입력 재현 안내. `--fail-if` 지표 추가: `gaps`, `gapMinutes`, `skipped`, `skipped%`, `pruned`, `before5xx%`, `after5xx%`, `change5xxPoints`, `affected%`. `--fail-if-trend`와 `--consecutive`로 연속한 추이 구간을 판정, `--exact-percentile-checks`로 백분위 조건을 전수 판정. 요청을 고르는 조건 추가: `--method`, `--duration-min`, `--duration-max`, `--security-kind`, `--uri-group-match`, `--ip-address`, `--ip-cidr`, `--ip-source`. `--uri-group path`로 숫자 경로를 구별해 비교와 장애 분석. `--incident`의 재현 명령이 `*`가 든 묶음은 `--uri-group-match`로, 느린 응답 구간은 `--duration-min`으로 정확히 고름. `--security`가 `/a-../x`처럼 이름 안에 든 `..`을 Path traversal로 세던 문제. 요약과 추이, 경로별 표, JSON의 응답시간을 소수 셋째 자리로 반올림해 100.0004를 100으로, 0.0004를 0으로 적던 문제. `--fail-if`의 `max`와 백분위 조건이 16자리가 넘는 응답시간(`500.00000000000001`)이나 한도(`499.99999999999999`)를 같은 값으로 보던 문제. `--incident`에서 `--trend 8`, `9`, `16`, `18`처럼 60분을 나누지 않는 간격이면 기준 "직전 60분"과 관측 공백의 예상 요청 수가 구간 시작 시각으로 잘리던 문제 |
 | v1.1.34 | 2026-12-30 | JSON lines 한 줄에 `status`가 null이나 객체이고 `STATUS`에 값이 있으면 다른 표기의 값을 대신 읽던 문제. 점이 든 키 `edge.status`와 중첩 객체 `edge`의 `status`가 한 줄에 함께 있다가 `edge`가 다시 쓰이면 점이 든 키의 값까지 지우던 문제. 이름이 빈 키나 이름에 널 문자가 든 키가 뒤에 오면 다른 경로의 값을 지워 그 줄을 빼던 문제 |
 | v1.1.33 | 2026-12-29 | 한 JSON lines 파일에서 키의 대소문자가 줄마다 다르면(`status`와 `STATUS`) 다른 표기의 줄에서 응답 코드, 시각, 응답시간을 읽지 못해 5xx와 장애 구간을 놓치던 문제. `--slo` Findings의 `Slow tail`이 p99가 p50의 정확히 10배일 때, `Same longest time`이 최댓값보다 정확히 2% 짧은 요청에서 빠지던 문제 |
 | v1.1.32 | 2026-12-29 | `--slo`: 응답시간이 한도 안에 든 요청의 비율을 전체, URI별, 추이 구간별로 표시하고 `--fail-if "slo% < 99"`로 판정. 한도 초과의 공통점을 짚는 Findings(한 URI 집중, 느린 꼬리, 같은 최장 시간, 한 시기 집중, 부하와의 관계, `--slo 500ms:99`의 에러 예산). `--latency`: 응답시간의 구간별 분포와 가장 느린 개별 요청. 필터로 빠진 IIS 파일의 `time-taken` 머리말 때문에 단위를 모르는 응답시간을 밀리초로 보아 `--fail-if "p95 > 500ms"`가 참이 되던 문제. `--fail-if`의 건수 조건이 긴 소수 한도(`requests > 1.99999999999999999`)를 정수와 같은 값으로 보던 문제 |
